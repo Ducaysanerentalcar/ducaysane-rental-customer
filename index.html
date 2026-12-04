@@ -10,11 +10,25 @@
 
   <body>
     <div id="root">
-      <div style="padding:30px;font-family:Arial;color:#142b42;background:#fff;min-height:100vh">
+      <div style="padding:30px;font-family:Arial;color:#142b42">
         <h2>Ducaysane Rental Car</h2>
-        <p>App-ka waa la bilaabayaa...</p>
+        <p id="diagnostic">App-ka waa la bilaabayaa...</p>
       </div>
     </div>
+
+    <script>
+      window.addEventListener('error', function(event) {
+        var message = event.message || 'JavaScript file lama soo dejin karin';
+        document.getElementById('diagnostic').innerText =
+          'JAVASCRIPT ERROR: ' + message;
+      }, true);
+
+      window.addEventListener('unhandledrejection', function(event) {
+        document.getElementById('diagnostic').innerText =
+          'APPLICATION ERROR: ' +
+          (event.reason?.message || String(event.reason));
+      });
+    </script>
 
     <script type="module" src="/main.jsx"></script>
   </body>
