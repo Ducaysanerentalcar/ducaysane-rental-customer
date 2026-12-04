@@ -25,14 +25,10 @@ class ErrorBoundary extends React.Component {
           padding: 25,
           color: '#b42318',
           background: '#fff',
-          minHeight: '100vh',
-          fontFamily: 'Arial'
+          minHeight: '100vh'
         }}>
           <h2>Ducaysane App Error</h2>
-          <p>Qalad ayaa dhacay:</p>
-          <pre style={{ whiteSpace: 'pre-wrap' }}>
-            {this.state.error}
-          </pre>
+          <pre>{this.state.error}</pre>
         </div>
       );
     }
@@ -42,21 +38,14 @@ class ErrorBoundary extends React.Component {
 }
 
 window.addEventListener('error', (event) => {
-  document.body.innerHTML = `
-    <div style="padding:25px;color:#b42318;font-family:Arial">
-      <h2>JavaScript Error</h2>
-      <pre>${String(event.message)}</pre>
-    </div>
-  `;
+  document.body.innerText =
+    'JavaScript Error: ' + event.message;
 });
 
 window.addEventListener('unhandledrejection', (event) => {
-  document.body.innerHTML = `
-    <div style="padding:25px;color:#b42318;font-family:Arial">
-      <h2>Application Error</h2>
-      <pre>${String(event.reason?.message || event.reason)}</pre>
-    </div>
-  `;
+  document.body.innerText =
+    'Application Error: ' +
+    (event.reason?.message || String(event.reason));
 });
 
 createRoot(document.getElementById('root')).render(
