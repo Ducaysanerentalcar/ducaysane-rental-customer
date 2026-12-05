@@ -6,33 +6,38 @@ import {
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 
-const TIME_ZONE = 'Africa/Mogadishu';
-
 const money = value => {
   const n = Number(value);
-  return Number.isFinite(n) ? `$${n.toLocaleString('en-US')}` : 'Qiimaha lama hayo';
+  return Number.isFinite(n)
+    ? `$${n.toLocaleString('en-US')}`
+    : 'Qiimaha lama hayo';
 };
 
 const first = (obj, keys, fallback = '') => {
   for (const key of keys) {
-    if (obj?.[key] !== undefined && obj[key] !== null && obj[key] !== '') {
-      return obj[key];
-    }
+    if (
+      obj?.[key] !== undefined &&
+      obj[key] !== null &&
+      obj[key] !== ''
+    ) return obj[key];
   }
   return fallback;
 };
 
-// Waqtiga hadda ee Hargeysa (UTC+3)
-function hargeisaNowInput() {
+// Waqtiga Hargeysa UTC+3
+function hargeisaNowInput(extraMinutes = 10) {
   const now = new Date();
-  const hargeisa = new Date(now.getTime() + 3 * 60 * 60 * 1000);
+  const hargeisa = new Date(
+    now.getTime() + 3 * 60 * 60 * 1000 +
+    extraMinutes * 60 * 1000
+  );
   return hargeisa.toISOString().slice(0, 16);
 }
 
-// datetime-local waxaa loo fasirayaa UTC+3
 function toHargeisaISO(value) {
   if (!value) return null;
-  return new Date(`${value}:00+03:00`).toISOString();
+  const date = new Date(`${value}:00+03:00`);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
 function rentalCalculation(pickup, returnAt, dailyRate) {
@@ -40,7 +45,7 @@ function rentalCalculation(pickup, returnAt, dailyRate) {
 
   const start = new Date(toHargeisaISO(pickup)).getTime();
   const end = new Date(toHargeisaISO(returnAt)).getTime();
-  const hours = (end - start) / (1000 * 60 * 60);
+  const hours = (end - start) / 3600000;
 
   if (!Number.isFinite(hours) || hours <= 0) return null;
 
@@ -54,24 +59,34 @@ function rentalCalculation(pickup, returnAt, dailyRate) {
   };
 }
 
+// Baabuurta fleet-kan waa Toyota Mark II
 function carName(car) {
-  const make = first(car, ['make', 'brand'], '');
-  const model = first(car, ['model'], '');
   const plate = first(car, ['plate'], '');
-
-  return [make, model, plate].filter(Boolean).join(' • ') || 'Baabuur';
+  return plate
+    ? `Toyota Mark II • ${plate}`
+    : 'Toyota Mark II';
 }
 
 function carPrice(car) {
-  return first(car, ['daily_rate', 'daily_price', 'price_per_day', 'price'], 0);
+  return first(
+    car,
+    ['daily_rate', 'daily_price', 'price_per_day', 'price'],
+    0
+  );
 }
 
 function carStatus(car) {
-  return String(first(car, ['status', 'availability'], 'available')).toLowerCase();
+  return String(
+    first(car, ['status', 'availability'], 'available')
+  ).toLowerCase().trim();
 }
 
 function carImage(car) {
-  return first(car, ['image_url', 'photo_url', 'image', 'picture'], '');
+  return first(
+    car,
+    ['image_url', 'photo_url', 'image', 'picture'],
+    ''
+  );
 }
 
 export default function App() {
@@ -100,7 +115,7 @@ export default function App() {
 
     async function loadCars() {
       if (!supabase) {
-        setError('Supabase env variables lama gelin.');
+        setError('Supabase lama xirin. Hubi settings-ka app-ka.');
         setLoading(false);
         return;
       }
@@ -131,8 +146,15 @@ export default function App() {
   const visibleCars = useMemo(() => {
     return cars.filter(car => {
       const status = carStatus(car);
-      const available = ['available', 'active', 'ready', 'la heli karo'].includes(status);
-      const text = `${carName(car)} ${car.description || ''}`.toLowerCase();
+      const available = [
+        'available',
+        'active',
+        'ready',
+        'la heli karo'
+      ].includes(status);
+
+      const text = `${carName(car)} ${car.description || ''}`
+        .toLowerCase();
 
       return available && text.includes(search.toLowerCase());
     });
@@ -145,7 +167,10 @@ export default function App() {
   );
 
   function updateForm(field, value) {
-    setForm(previous => ({ ...previous, [field]: value }));
+    setForm(previous => ({
+      ...previous,
+      [field]: value
+    }));
     setAvailability(null);
     setError('');
   }
@@ -157,12 +182,10 @@ export default function App() {
     setAvailability(null);
     setTermsAccepted(false);
 
-    const now = hargeisaNowInput();
-
     setForm({
       name: '',
       phone: '',
-      pickup: now,
+      pickup: hargeisaNowInput(10),
       returnAt: '',
       location: 'Hargeysa',
       note: ''
@@ -170,20 +193,35 @@ export default function App() {
   }
 
   function closeBooking() {
+    if (checking) return;
     setSelected(null);
     setAvailability(null);
     setError('');
   }
 
+  // HAL BADHAN: Hubi baabuurka + dir codsiga Admin-ka
   async function checkAvailability(e) {
     e.preventDefault();
+
+    if (checking) return;
+
     setError('');
     setAvailability(null);
 
     if (!selected) return;
 
-    if (!form.name.trim() || !form.phone.trim() || !form.pickup || !form.returnAt) {
+    if (
+      !form.name.trim() ||
+      !form.phone.trim() ||
+      !form.pickup ||
+      !form.returnAt
+    ) {
       setError('Fadlan buuxi magaca, telefoonka iyo waqtiga kirada.');
+      return;
+    }
+
+    if (!termsAccepted) {
+      setError('Fadlan akhri oo aqbal shuruudaha kirada.');
       return;
     }
 
@@ -194,8 +232,16 @@ export default function App() {
       return;
     }
 
-    const start = new Date(toHargeisaISO(form.pickup));
-    const end = new Date(toHargeisaISO(form.returnAt));
+    const pickupISO = toHargeisaISO(form.pickup);
+    const returnISO = toHargeisaISO(form.returnAt);
+
+    if (!pickupISO || !returnISO) {
+      setError('Waqtiga aad gelisay sax ma aha.');
+      return;
+    }
+
+    const start = new Date(pickupISO);
+    const end = new Date(returnISO);
 
     if (start <= new Date()) {
       setError('Waqtiga qaadashadu waa inuu ka dambeeyaa waqtiga hadda.');
@@ -219,42 +265,100 @@ export default function App() {
 
     setChecking(true);
 
-    const { data, error: rpcError } = await supabase.rpc(
-      'check_car_availability',
-      {
-        p_car_id: selected.id,
-        p_pickup_at: toHargeisaISO(form.pickup),
-        p_return_at: toHargeisaISO(form.returnAt)
+    try {
+      // 1. Hubi in baabuurku bannaan yahay
+      const { data, error: rpcError } = await supabase.rpc(
+        'check_car_availability',
+        {
+          p_car_id: selected.id,
+          p_pickup_at: pickupISO,
+          p_return_at: returnISO
+        }
+      );
+
+      if (rpcError) {
+        throw new Error('Hubinta baabuurka way fashilantay: ' + rpcError.message);
       }
-    );
 
-    setChecking(false);
+      const result = Array.isArray(data) ? data[0] : data;
 
-    if (rpcError) {
-      setError('Hubinta baabuurka way fashilantay: ' + rpcError.message);
-      return;
-    }
+      if (!result?.available) {
+        setAvailability({
+          available: false,
+          reason: result?.reason || 'Baabuurka muddadan lama heli karo.'
+        });
+        return;
+      }
 
-    const result = Array.isArray(data) ? data[0] : data;
+      // 2. Diyaari codsiga Customer-ka
+      const requestData = {
+        car_id: selected.id,
+        customer_name: form.name.trim(),
+        customer_phone: phone.replace(/^\+252/, ''),
+        pickup_date: form.pickup.slice(0, 10),
+        return_date: form.returnAt.slice(0, 10),
+        pickup_at: pickupISO,
+        return_at: returnISO,
+        duration_hours: Math.ceil(calculation.hours),
+        billable_days: calculation.days,
+        daily_rate: Number(carPrice(selected)),
+        total_amount: calculation.total,
+        pickup_location: form.location.trim() || 'Hargeysa',
+        note: form.note.trim(),
+        status: 'pending',
+        payment_status: 'unpaid'
+      };
 
-    if (!result?.available) {
+      // 3. Si toos ah ugu dir Supabase.
+      // Admin App-ku wuxuu ka akhrinayaa rental_requests.
+      const { error: insertError } = await supabase
+        .from('rental_requests')
+        .insert(requestData);
+
+      if (insertError) {
+        throw new Error('Dalabka lama dirin: ' + insertError.message);
+      }
+
+      // 4. Guul: Supabase ayaa xaqiijisay kaydinta
       setAvailability({
-        available: false,
-        reason: result?.reason || 'Baabuurka muddadan lama heli karo.'
+        available: true,
+        reason: 'Baabuurka waa la heli karaa.'
       });
-      return;
-    }
 
-    setAvailability({
-      available: true,
-      reason: result.reason || 'Baabuurka waa la heli karaa.'
-    });
+      setSuccess(
+        'Dalabkaaga si guul leh ayaa loo diray! Maamulka Ducaysane ayaa kula soo xiriiri doona.'
+      );
+
+      setSelected(null);
+      setTermsAccepted(false);
+
+      setForm({
+        name: '',
+        phone: '',
+        pickup: '',
+        returnAt: '',
+        location: 'Hargeysa',
+        note: ''
+      });
+
+      window.scrollTo({
+        top: 0,
+        behavior: 'smooth'
+      });
+
+    } catch (err) {
+      setError(err.message || 'Cilad ayaa dhacday. Fadlan mar kale isku day.');
+    } finally {
+      setChecking(false);
+    }
   }
 
   return (
     <div className="app-shell">
       <header className="topbar">
-        <div className="brand-mark"><CarFront size={25} /></div>
+        <div className="brand-mark">
+          <CarFront size={25} />
+        </div>
         <div>
           <strong>Ducaysane</strong>
           <span>RENTAL CAR</span>
@@ -274,16 +378,21 @@ export default function App() {
               Baabuurta eeg <ArrowLeft size={17} />
             </a>
           </div>
-          <div className="hero-car"><CarFront size={96} /></div>
+          <div className="hero-car">
+            <CarFront size={96} />
+          </div>
         </section>
 
         {success && (
           <div className="notice success">
-            <CheckCircle2 size={19} />{success}
+            <CheckCircle2 size={21} />
+            <span>{success}</span>
           </div>
         )}
 
-        {error && <div className="notice error">{error}</div>}
+        {error && (
+          <div className="notice error">{error}</div>
+        )}
 
         <section id="cars" className="section">
           <div className="section-heading">
@@ -351,15 +460,25 @@ export default function App() {
           <ShieldCheck />
           <div>
             <strong>Dalab ammaan ah</strong>
-            <p>Helitaanka baabuurka waa la hubinayaa ka hor lacag-bixinta.</p>
+            <p>Helitaanka baabuurka waa la hubinayaa ka hor inta codsiga la dirin.</p>
           </div>
         </section>
       </main>
 
       {selected && (
         <div className="modal-backdrop" onClick={closeBooking}>
-          <div className="booking-modal" onClick={e => e.stopPropagation()}>
-            <button className="close" onClick={closeBooking}>×</button>
+          <div
+            className="booking-modal"
+            onClick={e => e.stopPropagation()}
+          >
+            <button
+              className="close"
+              type="button"
+              onClick={closeBooking}
+              disabled={checking}
+            >
+              ×
+            </button>
 
             <small>DALAB KIRADA</small>
             <h2>{carName(selected)}</h2>
@@ -396,7 +515,7 @@ export default function App() {
                 <input
                   required
                   type="datetime-local"
-                  min={hargeisaNowInput()}
+                  min={hargeisaNowInput(0)}
                   value={form.pickup}
                   onChange={e => updateForm('pickup', e.target.value)}
                 />
@@ -407,7 +526,7 @@ export default function App() {
                 <input
                   required
                   type="datetime-local"
-                  min={form.pickup || hargeisaNowInput()}
+                  min={form.pickup || hargeisaNowInput(0)}
                   value={form.returnAt}
                   onChange={e => updateForm('returnAt', e.target.value)}
                 />
@@ -434,24 +553,36 @@ export default function App() {
               {calculation && (
                 <div className="rental-summary">
                   <h3>Faahfaahinta kirada</h3>
-                  <p>Muddada dhabta ah: <strong>{calculation.hours.toFixed(2)} saac</strong></p>
-                  <p>Maalmaha lacagta: <strong>{calculation.days} maalmood</strong></p>
-                  <p>Qiimaha maalintii: <strong>{money(carPrice(selected))}</strong></p>
+                  <p>
+                    Muddada dhabta ah:{' '}
+                    <strong>{calculation.hours.toFixed(2)} saac</strong>
+                  </p>
+                  <p>
+                    Maalmaha lacagta:{' '}
+                    <strong>{calculation.days} maalmood</strong>
+                  </p>
+                  <p>
+                    Qiimaha maalintii:{' '}
+                    <strong>{money(carPrice(selected))}</strong>
+                  </p>
                   <p className="total-price">
                     Wadarta: <strong>{money(calculation.total)}</strong>
                   </p>
-                  <small>24 saac kasta waa hal maalin. Saacad dheeraad ahi waxay noqonaysaa maalin kale.</small>
+                  <small>
+                    24 saac kasta waa hal maalin. Saacad dheeraad ahi
+                    waxay noqonaysaa maalin kale.
+                  </small>
                 </div>
               )}
 
-              <div className="rental-terms">
-                <strong>Shuruudaha kirada</strong>
+              <details className="rental-terms">
+                <summary>Shuruudaha kirada</summary>
                 <ul>
-                  <li>Lacagta kirada oo dhan waa in la bixiyo ka hor gudbinta dalabka.</li>
                   <li>24 saac kasta waxaa loo xisaabinayaa hal maalin.</li>
                   <li>Baabuurka waa in lagu soo celiyaa waqtiga lagu heshiiyey.</li>
                   <li>Macmiilku waa inuu ilaaliyaa baabuurka.</li>
                   <li>Dalabka waxaa ansixinaya maamulka Ducaysane.</li>
+                  <li>Lacag-bixinta hadda si ku-meel-gaar ah ayay u xanniban tahay ilaa nidaamka rasmiga ah la diyaariyo.</li>
                 </ul>
 
                 <label className="terms-check">
@@ -461,40 +592,33 @@ export default function App() {
                     onChange={e => {
                       setTermsAccepted(e.target.checked);
                       setAvailability(null);
+                      setError('');
                     }}
                   />
                   Waan akhriyey, waana aqbalay shuruudaha kirada.
                 </label>
-              </div>
+              </details>
 
-              <button className="submit" type="submit" disabled={checking}>
-                {checking ? 'Baabuurka waa la hubinayaa...' : 'Hubi helitaanka baabuurka'}
+              <button
+                className="submit"
+                type="submit"
+                disabled={checking}
+              >
+                {checking
+                  ? 'Fadlan sug, codsiga waa la dirayaa...'
+                  : 'Hubi & Dir Dalabka'}
               </button>
 
-              {availability && (
-                <div className={availability.available ? 'notice success' : 'notice error'}>
-                  {availability.available
-                    ? <CheckCircle2 size={18} />
-                    : <ShieldCheck size={18} />}
-                  {availability.reason}
-                </div>
+              {checking && (
+                <p className="privacy">
+                  Baabuurka ayaa la hubinayaa, kadibna codsigaaga ayaa la dirayaa.
+                </p>
               )}
 
-              {availability?.available && (
-                <div className="payment-pending">
-                  <strong>Hubinta waa guulaysatay.</strong>
-                  <p>
-                    Wadarta kiradaadu waa {money(calculation?.total)}.
-                    Si aad u dirto dalabka, waxaa loo baahan yahay in
-                    Zaad ama E-Dahab Merchant Payment lagu xiro.
-                  </p>
-                  <button type="button" disabled={!termsAccepted}>
-                    Lacag-bixinta weli lama xirin
-                  </button>
-                  <small>
-                    Lacag lagama jarayo, dalabna lama dirayo ilaa nidaamka
-                    lacag-bixinta rasmiga ah la isku xiro.
-                  </small>
+              {availability && !availability.available && (
+                <div className="notice error">
+                  <ShieldCheck size={18} />
+                  {availability.reason}
                 </div>
               )}
             </form>
@@ -507,14 +631,20 @@ export default function App() {
       )}
 
       <nav className="bottom-nav">
-        <a href="#cars"><CarFront /><span>Baabuurta</span></a>
-        <a href="#cars"><CalendarDays /><span>Dalbo</span></a>
+        <a href="#cars">
+          <CarFront /><span>Baabuurta</span>
+        </a>
+        <a href="#cars">
+          <CalendarDays /><span>Dalbo</span>
+        </a>
         <a href="https://wa.me/252" target="_blank" rel="noreferrer">
           <Phone /><span>Nala xiriir</span>
         </a>
       </nav>
 
-      <footer>© {new Date().getFullYear()} Ducaysane Rental Car</footer>
+      <footer>
+        © {new Date().getFullYear()} Ducaysane Rental Car
+      </footer>
     </div>
   );
 }
