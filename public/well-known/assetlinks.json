@@ -1,0 +1,15 @@
+
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.ducaysane_rental_customer.twa",
+      "sha256_cert_fingerprints": [
+        "92:7F:7F:82:40:63:CA:EA:2F:55:BB:08:B2:C4:44:98:D5:74:AD:71:64:74:CA:28:B2:35:11:8B:F1:48:40:69"
+      ]
+    }
+  }
+]
