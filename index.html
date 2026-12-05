@@ -5,6 +5,13 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#142b42" />
+
+    <meta name="description" content="Ducaysane Rental Car - Online car rental and booking app" />
+
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="icon" type="image/png" href="/icon-512.png" />
+    <link rel="apple-touch-icon" href="/icon-512.png" />
+
     <title>Ducaysane Rental Car</title>
   </head>
 
@@ -28,6 +35,15 @@
           'APPLICATION ERROR: ' +
           (event.reason?.message || String(event.reason));
       });
+
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function() {
+          navigator.serviceWorker.register('/sw.js')
+            .catch(function(error) {
+              console.error('Service Worker error:', error);
+            });
+        });
+      }
     </script>
 
     <script type="module" src="/main.jsx"></script>
