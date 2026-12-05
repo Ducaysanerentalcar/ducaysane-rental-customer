@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "Ducaysane Rental Car",
+  "short_name": "Ducaysane",
+  "description": "Online car rental and booking app",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#142B42",
+  "theme_color": "#142B42",
+  "icons": [
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
