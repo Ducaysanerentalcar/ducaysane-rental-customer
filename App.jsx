@@ -89,7 +89,6 @@ function carImage(car) {
   );
 }
 
-// Style-ka qaybta la socodka codsiga
 const trackerInput = {
   display: 'block',
   width: '100%',
@@ -129,6 +128,7 @@ export default function App() {
   const [trackingLoading, setTrackingLoading] = useState(false);
   const [trackingError, setTrackingError] = useState('');
 
+  // Soo qaad baabuurta
   useEffect(() => {
     let alive = true;
 
@@ -165,6 +165,7 @@ export default function App() {
   const visibleCars = useMemo(() => {
     return cars.filter(car => {
       const status = carStatus(car);
+
       const available = [
         'available',
         'active',
@@ -220,10 +221,7 @@ export default function App() {
 
   // Soo qaad codsiyada macmiilka
   async function loadMyRequests(name, phone) {
-    if (!name.trim() || !phone.trim()) {
-      setTrackingError('Geli magacaaga iyo telefoonkaaga.');
-      return;
-    }
+    if (!name?.trim() || !phone?.trim()) return;
 
     if (!supabase) {
       setTrackingError('Supabase lama xirin.');
@@ -248,7 +246,7 @@ export default function App() {
 
       if (!data || data.length === 0) {
         setTrackingError(
-          'Codsi laguma helin magaca iyo telefoonka aad gelisay. Hubi xogtaada.'
+          'Weli wax codsi ah lagama helin xogtaada.'
         );
       }
     } catch (err) {
@@ -260,26 +258,49 @@ export default function App() {
     }
   }
 
-  function handleTrackSubmit(e) {
-    e.preventDefault();
-    setTrackingRequests([]);
-    loadMyRequests(trackName, trackPhone);
-  }
+  // Si toos ah u soo celi xogta macmiilka marka app-ka la furo
+  useEffect(() => {
+    const savedName = localStorage.getItem(
+      'ducaysane_customer_name'
+    );
+
+    const savedPhone = localStorage.getItem(
+      'ducaysane_customer_phone'
+    );
+
+    if (!savedName || !savedPhone) return;
+
+    setTrackName(savedName);
+    setTrackPhone(savedPhone);
+
+    loadMyRequests(savedName, savedPhone);
+
+    // Xaaladda codsiga dib u cusboonaysii 15 ilbiriqsi kasta
+    const timer = setInterval(() => {
+      loadMyRequests(savedName, savedPhone);
+    }, 15000);
+
+    return () => clearInterval(timer);
+  }, []);
 
   function requestStatus(status) {
-    if (status === 'approved') {
+    const currentStatus = String(status || '').toLowerCase();
+
+    if (currentStatus === 'approved') {
       return {
         title: 'Codsigaaga waa la aqbalay!',
-        message: 'Hambalyo! Maamulka Ducaysane Rental Car ayaa aqbalay codsigaaga. Fadlan kala xiriir maamulka faahfaahinta kirada.',
+        message:
+          'Hambalyo! Maamulka Ducaysane Rental Car ayaa aqbalay codsigaaga. Fadlan kala xiriir maamulka faahfaahinta kirada.',
         color: '#15803d',
         background: '#dcfce7'
       };
     }
 
-    if (status === 'rejected') {
+    if (currentStatus === 'rejected') {
       return {
         title: 'Codsigaaga waa la diiday',
-        message: 'Waan ka xunnahay. Maamulka Ducaysane Rental Car ma aqbalin codsigaaga.',
+        message:
+          'Waan ka xunnahay. Maamulka Ducaysane Rental Car ma aqbalin codsigaaga.',
         color: '#b91c1c',
         background: '#fee2e2'
       };
@@ -287,7 +308,8 @@ export default function App() {
 
     return {
       title: 'Codsigaagu weli wuu sugayaa',
-      message: 'Codsigaaga waa la helay. Weli wuxuu sugayaa go’aanka maamulka.',
+      message:
+        'Codsigaaga waa la helay. Weli wuxuu sugayaa go’aanka maamulka.',
       color: '#a16207',
       background: '#fef3c7'
     };
@@ -310,7 +332,9 @@ export default function App() {
       !form.pickup ||
       !form.returnAt
     ) {
-      setError('Fadlan buuxi magaca, telefoonka iyo waqtiga kirada.');
+      setError(
+        'Fadlan buuxi magaca, telefoonka iyo waqtiga kirada.'
+      );
       return;
     }
 
@@ -322,7 +346,9 @@ export default function App() {
     const phone = form.phone.replace(/[\s-]/g, '');
 
     if (!/^(\+252)?63\d{7}$/.test(phone)) {
-      setError('Telefoonka geli 9 lambar oo ka bilaabma 63, ama +252 ku dar.');
+      setError(
+        'Telefoonka geli 9 lambar oo ka bilaabma 63, ama +252 ku dar.'
+      );
       return;
     }
 
@@ -338,12 +364,16 @@ export default function App() {
     const end = new Date(returnISO);
 
     if (start <= new Date()) {
-      setError('Waqtiga qaadashadu waa inuu ka dambeeyaa waqtiga hadda.');
+      setError(
+        'Waqtiga qaadashadu waa inuu ka dambeeyaa waqtiga hadda.'
+      );
       return;
     }
 
     if (end <= start) {
-      setError('Waqtiga soo celintu waa inuu ka dambeeyaa waqtiga qaadashada.');
+      setError(
+        'Waqtiga soo celintu waa inuu ka dambeeyaa waqtiga qaadashada.'
+      );
       return;
     }
 
@@ -371,7 +401,10 @@ export default function App() {
       );
 
       if (rpcError) {
-        throw new Error('Hubinta baabuurka way fashilantay: ' + rpcError.message);
+        throw new Error(
+          'Hubinta baabuurka way fashilantay: ' +
+          rpcError.message
+        );
       }
 
       const result = Array.isArray(data) ? data[0] : data;
@@ -379,7 +412,9 @@ export default function App() {
       if (!result?.available) {
         setAvailability({
           available: false,
-          reason: result?.reason || 'Baabuurka muddadan lama heli karo.'
+          reason:
+            result?.reason ||
+            'Baabuurka muddadan lama heli karo.'
         });
         return;
       }
@@ -409,12 +444,24 @@ export default function App() {
         .insert(requestData);
 
       if (insertError) {
-        throw new Error('Dalabka lama dirin: ' + insertError.message);
+        throw new Error(
+          'Dalabka lama dirin: ' + insertError.message
+        );
       }
 
-      // 4. Kaydi xogta macmiilka si uu u raaco codsigiisa
+      // 4. Kaydi xogta macmiilka si uu si toos ah ula socdo
       const customerName = form.name.trim();
       const customerPhone = phone.replace(/^\+252/, '');
+
+      localStorage.setItem(
+        'ducaysane_customer_name',
+        customerName
+      );
+
+      localStorage.setItem(
+        'ducaysane_customer_phone',
+        customerPhone
+      );
 
       setTrackName(customerName);
       setTrackPhone(customerPhone);
@@ -442,7 +489,7 @@ export default function App() {
         note: ''
       });
 
-      // Soo qaad codsiga cusub
+      // Soo qaad codsiyada cusub
       await loadMyRequests(customerName, customerPhone);
 
       window.scrollTo({
@@ -451,7 +498,10 @@ export default function App() {
       });
 
     } catch (err) {
-      setError(err.message || 'Cilad ayaa dhacday. Fadlan mar kale isku day.');
+      setError(
+        err.message ||
+        'Cilad ayaa dhacday. Fadlan mar kale isku day.'
+      );
     } finally {
       setChecking(false);
     }
@@ -459,29 +509,35 @@ export default function App() {
 
   return (
     <div className="app-shell">
+
       <header className="topbar">
         <div className="brand-mark">
           <CarFront size={25} />
         </div>
+
         <div>
           <strong>Ducaysane</strong>
           <span>RENTAL CAR</span>
         </div>
+
         <a className="call" href="tel:+252">
           <Phone size={17} />
         </a>
       </header>
 
       <main>
+
         <section className="hero">
           <div className="hero-copy">
             <small>KIRADA BAABUURTA</small>
             <h1>Safarkaaga<br />si fudud u bilow.</h1>
             <p>Dooro baabuur ku habboon safarkaaga.</p>
+
             <a href="#cars" className="hero-button">
               Baabuurta eeg <ArrowLeft size={17} />
             </a>
           </div>
+
           <div className="hero-car">
             <CarFront size={96} />
           </div>
@@ -498,8 +554,10 @@ export default function App() {
           <div className="notice error">{error}</div>
         )}
 
-        {/* LA SOCO CODSIGAYGA */}
+        {/* LA SOCO CODSIGAYGA - AUTOMATIC */}
+
         <section
+          id="my-requests"
           style={{
             margin: '24px 0',
             padding: 18,
@@ -508,137 +566,203 @@ export default function App() {
             borderRadius: 14
           }}
         >
-          <h2 style={{ marginTop: 0, color: '#142b42' }}>
-            La soco codsigayga
-          </h2>
+          <div style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: 10,
+            marginBottom: 15
+          }}>
+            <div>
+              <h2 style={{
+                margin: 0,
+                color: '#142b42',
+                fontSize: 20
+              }}>
+                Codsiyadayda
+              </h2>
 
-          <p style={{ color: '#64748b', fontSize: 14 }}>
-            Geli magaca iyo telefoonkii aad ku dirtay codsiga si aad u aragto jawaabta maamulka.
-          </p>
+              <p style={{
+                color: '#64748b',
+                fontSize: 13,
+                marginBottom: 0
+              }}>
+                Xaaladda codsiyadaada si toos ah ula soco.
+              </p>
+            </div>
 
-          <form onSubmit={handleTrackSubmit}>
-            <label style={{ display: 'block', marginBottom: 12 }}>
-              Magacaaga
-              <input
-                required
-                value={trackName}
-                onChange={e => setTrackName(e.target.value)}
-                placeholder="Magaca aad ku dalbatay"
-                style={trackerInput}
-              />
-            </label>
-
-            <label style={{ display: 'block', marginBottom: 12 }}>
-              Telefoonka
-              <input
-                required
-                type="tel"
-                value={trackPhone}
-                onChange={e => setTrackPhone(e.target.value)}
-                placeholder="634002827"
-                style={trackerInput}
-              />
-            </label>
-
-            <button
-              type="submit"
-              disabled={trackingLoading}
-              style={{
-                width: '100%',
-                padding: 13,
-                border: 0,
-                borderRadius: 9,
-                background: '#142b42',
-                color: '#fff',
-                fontWeight: 700,
-                cursor: 'pointer'
-              }}
-            >
-              {trackingLoading
-                ? 'Waa la hubinayaa...'
-                : 'Hubi xaaladda codsigayga'}
-            </button>
-          </form>
-
-          {trackingError && (
-            <p style={{
-              color: '#b91c1c',
-              fontSize: 14,
-              marginTop: 14
-            }}>
-              {trackingError}
-            </p>
-          )}
-
-          {trackingRequests.map(request => {
-            const info = requestStatus(request.status);
-            const car = cars.find(c => c.id === request.car_id);
-
-            return (
-              <div
-                key={request.id}
+            {trackName && trackPhone && (
+              <button
+                type="button"
+                onClick={() =>
+                  loadMyRequests(trackName, trackPhone)
+                }
+                disabled={trackingLoading}
                 style={{
-                  marginTop: 16,
-                  padding: 15,
-                  borderRadius: 12,
-                  background: info.background,
-                  border: `1px solid ${info.color}`
+                  padding: '9px 12px',
+                  border: 0,
+                  borderRadius: 8,
+                  background: '#142b42',
+                  color: '#fff',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap'
                 }}
               >
-                <div style={{
-                  color: info.color,
-                  fontWeight: 800,
-                  fontSize: 17
-                }}>
-                  {info.title}
-                </div>
+                {trackingLoading ? 'Sug...' : 'Dib u hubi'}
+              </button>
+            )}
+          </div>
 
+          {!trackName || !trackPhone ? (
+            <div style={{
+              padding: 16,
+              borderRadius: 10,
+              background: '#f1f5f9',
+              color: '#475569',
+              fontSize: 14,
+              lineHeight: 1.7
+            }}>
+              <ShieldCheck size={23} color="#167b78" />
+
+              <p style={{ marginBottom: 0 }}>
+                Halkan waxaa si toos ah uga muuqan doona
+                codsiyadaada marka aad baabuur dalbato.
+                Uma baahnid inaad mar kale geliso magacaaga
+                iyo telefoonkaaga.
+              </p>
+            </div>
+          ) : (
+            <>
+              {trackingLoading && trackingRequests.length === 0 && (
                 <p style={{
-                  color: '#334155',
+                  color: '#64748b',
+                  fontSize: 14
+                }}>
+                  <Clock size={16} /> Codsiyadaada waa la soo qaadayaa...
+                </p>
+              )}
+
+              {trackingError && (
+                <p style={{
+                  color: trackingRequests.length
+                    ? '#64748b'
+                    : '#b91c1c',
                   fontSize: 14,
                   lineHeight: 1.6
                 }}>
-                  {info.message}
+                  {trackingError}
                 </p>
+              )}
 
-                <div style={{ fontSize: 13, color: '#334155' }}>
-                  <p>
-                    <strong>Baabuurka:</strong>{' '}
-                    {car ? carName(car) : 'Toyota Mark II'}
-                  </p>
-                  <p>
-                    <strong>Qaadashada:</strong>{' '}
-                    {request.pickup_date}
-                  </p>
-                  <p>
-                    <strong>Soo celinta:</strong>{' '}
-                    {request.return_date}
-                  </p>
-                  <p>
-                    <strong>Goobta:</strong>{' '}
-                    {request.pickup_location || '—'}
-                  </p>
-                </div>
+              {trackingRequests.map(request => {
+                const info = requestStatus(request.status);
+                const car = cars.find(
+                  c => c.id === request.car_id
+                );
 
-                <button
-                  type="button"
-                  onClick={() => loadMyRequests(trackName, trackPhone)}
-                  disabled={trackingLoading}
-                  style={{
-                    padding: '9px 13px',
-                    border: 0,
-                    borderRadius: 8,
-                    background: '#142b42',
-                    color: '#fff',
-                    fontWeight: 700
-                  }}
-                >
-                  {trackingLoading ? 'Waa la hubinayaa...' : 'Dib u hubi'}
-                </button>
-              </div>
-            );
-          })}
+                return (
+                  <div
+                    key={request.id}
+                    style={{
+                      marginTop: 16,
+                      padding: 15,
+                      borderRadius: 12,
+                      background: info.background,
+                      border: `1px solid ${info.color}`
+                    }}
+                  >
+                    <div style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8,
+                      color: info.color,
+                      fontWeight: 800,
+                      fontSize: 17
+                    }}>
+                      {request.status === 'approved' ? (
+                        <CheckCircle2 size={21} />
+                      ) : request.status === 'rejected' ? (
+                        <ShieldCheck size={21} />
+                      ) : (
+                        <Clock size={21} />
+                      )}
+
+                      {info.title}
+                    </div>
+
+                    <p style={{
+                      color: '#334155',
+                      fontSize: 14,
+                      lineHeight: 1.6
+                    }}>
+                      {info.message}
+                    </p>
+
+                    <div style={{
+                      fontSize: 13,
+                      color: '#334155',
+                      lineHeight: 1.5
+                    }}>
+                      <p>
+                        <strong>Baabuurka:</strong>{' '}
+                        {car
+                          ? carName(car)
+                          : 'Toyota Mark II'}
+                      </p>
+
+                      <p>
+                        <strong>Qaadashada:</strong>{' '}
+                        {request.pickup_date || '—'}
+                      </p>
+
+                      <p>
+                        <strong>Soo celinta:</strong>{' '}
+                        {request.return_date || '—'}
+                      </p>
+
+                      <p>
+                        <strong>Goobta:</strong>{' '}
+                        {request.pickup_location || '—'}
+                      </p>
+
+                      {request.total_amount != null && (
+                        <p>
+                          <strong>Wadarta kirada:</strong>{' '}
+                          {money(request.total_amount)}
+                        </p>
+                      )}
+
+                      {request.payment_status && (
+                        <p>
+                          <strong>Lacag-bixinta:</strong>{' '}
+                          {request.payment_status === 'paid'
+                            ? 'Waa la bixiyey'
+                            : 'Weli lama bixin'}
+                        </p>
+                      )}
+                    </div>
+
+                    <div style={{
+                      marginTop: 10,
+                      padding: 10,
+                      borderRadius: 8,
+                      background: '#ffffffa8',
+                      color: info.color,
+                      fontSize: 12,
+                      fontWeight: 600
+                    }}>
+                      Xaaladdan si otomaatig ah ayaa loo
+                      cusboonaysiinayaa.
+                    </div>
+                  </div>
+                );
+              })}
+            </>
+          )}
         </section>
+
+        {/* BAABUURTA */}
 
         <section id="cars" className="section">
           <div className="section-heading">
@@ -646,11 +770,15 @@ export default function App() {
               <small>DUCAYSANE FLEET</small>
               <h2>Baabuurta la heli karo</h2>
             </div>
-            <span className="count">{visibleCars.length}</span>
+
+            <span className="count">
+              {visibleCars.length}
+            </span>
           </div>
 
           <label className="search">
             <Search size={18} />
+
             <input
               value={search}
               onChange={e => setSearch(e.target.value)}
@@ -659,7 +787,9 @@ export default function App() {
           </label>
 
           {loading ? (
-            <div className="loading">Baabuurta waa la soo rarayaa...</div>
+            <div className="loading">
+              Baabuurta waa la soo rarayaa...
+            </div>
           ) : visibleCars.length === 0 ? (
             <div className="empty">
               Baabuur lama helin. Fadlan mar dambe isku day.
@@ -670,15 +800,22 @@ export default function App() {
                 <article className="car-card" key={car.id}>
                   <div className="car-photo">
                     {carImage(car) ? (
-                      <img src={carImage(car)} alt={carName(car)} />
+                      <img
+                        src={carImage(car)}
+                        alt={carName(car)}
+                      />
                     ) : (
                       <CarFront size={70} />
                     )}
-                    <span className="available">La heli karo</span>
+
+                    <span className="available">
+                      La heli karo
+                    </span>
                   </div>
 
                   <div className="car-info">
                     <h3>{carName(car)}</h3>
+
                     <p>
                       {first(
                         car,
@@ -704,15 +841,25 @@ export default function App() {
 
         <section className="trust">
           <ShieldCheck />
+
           <div>
             <strong>Dalab ammaan ah</strong>
-            <p>Helitaanka baabuurka waa la hubinayaa ka hor inta codsiga la dirin.</p>
+            <p>
+              Helitaanka baabuurka waa la hubinayaa ka hor
+              inta codsiga la dirin.
+            </p>
           </div>
         </section>
+
       </main>
 
+      {/* BOOKING MODAL */}
+
       {selected && (
-        <div className="modal-backdrop" onClick={closeBooking}>
+        <div
+          className="modal-backdrop"
+          onClick={closeBooking}
+        >
           <div
             className="booking-modal"
             onClick={e => e.stopPropagation()}
@@ -727,6 +874,7 @@ export default function App() {
             </button>
 
             <small>DALAB KIRADA</small>
+
             <h2>{carName(selected)}</h2>
 
             <div className="modal-price">
@@ -737,61 +885,82 @@ export default function App() {
             <form onSubmit={checkAvailability}>
               <label>
                 Magacaaga
+
                 <input
                   required
                   value={form.name}
-                  onChange={e => updateForm('name', e.target.value)}
+                  onChange={e =>
+                    updateForm('name', e.target.value)
+                  }
                   placeholder="Magaca oo buuxa"
                 />
               </label>
 
               <label>
                 Telefoonka
+
                 <input
                   required
                   type="tel"
                   value={form.phone}
-                  onChange={e => updateForm('phone', e.target.value)}
+                  onChange={e =>
+                    updateForm('phone', e.target.value)
+                  }
                   placeholder="634266292 ama +252634266292"
                 />
               </label>
 
               <label>
-                <Clock size={15} /> Waqtiga qaadashada (Hargeysa)
+                <Clock size={15} />
+                Waqtiga qaadashada (Hargeysa)
+
                 <input
                   required
                   type="datetime-local"
                   min={hargeisaNowInput(0)}
                   value={form.pickup}
-                  onChange={e => updateForm('pickup', e.target.value)}
+                  onChange={e =>
+                    updateForm('pickup', e.target.value)
+                  }
                 />
               </label>
 
               <label>
-                <CalendarDays size={15} /> Waqtiga soo celinta (Hargeysa)
+                <CalendarDays size={15} />
+                Waqtiga soo celinta (Hargeysa)
+
                 <input
                   required
                   type="datetime-local"
                   min={form.pickup || hargeisaNowInput(0)}
                   value={form.returnAt}
-                  onChange={e => updateForm('returnAt', e.target.value)}
+                  onChange={e =>
+                    updateForm('returnAt', e.target.value)
+                  }
                 />
               </label>
 
               <label>
-                <MapPin size={15} /> Goobta baabuurka lagu keenayo
+                <MapPin size={15} />
+                Goobta baabuurka lagu keenayo
+
                 <input
                   value={form.location}
-                  onChange={e => updateForm('location', e.target.value)}
+                  onChange={e =>
+                    updateForm('location', e.target.value)
+                  }
                   placeholder="Hargeysa"
                 />
               </label>
 
               <label>
                 Faahfaahin dheeraad ah
+
                 <textarea
                   value={form.note}
-                  onChange={e => updateForm('note', e.target.value)}
+                  onChange={e =>
+                    updateForm('note', e.target.value)
+                  }
                   placeholder="Wax kale oo aad rabto inaad sheegto..."
                 />
               </label>
@@ -799,36 +968,62 @@ export default function App() {
               {calculation && (
                 <div className="rental-summary">
                   <h3>Faahfaahinta kirada</h3>
+
                   <p>
                     Muddada dhabta ah:{' '}
-                    <strong>{calculation.hours.toFixed(2)} saac</strong>
+                    <strong>
+                      {calculation.hours.toFixed(2)} saac
+                    </strong>
                   </p>
+
                   <p>
                     Maalmaha lacagta:{' '}
-                    <strong>{calculation.days} maalmood</strong>
+                    <strong>
+                      {calculation.days} maalmood
+                    </strong>
                   </p>
+
                   <p>
                     Qiimaha maalintii:{' '}
-                    <strong>{money(carPrice(selected))}</strong>
+                    <strong>
+                      {money(carPrice(selected))}
+                    </strong>
                   </p>
+
                   <p className="total-price">
-                    Wadarta: <strong>{money(calculation.total)}</strong>
+                    Wadarta:{' '}
+                    <strong>
+                      {money(calculation.total)}
+                    </strong>
                   </p>
+
                   <small>
-                    24 saac kasta waa hal maalin. Saacad dheeraad ahi
-                    waxay noqonaysaa maalin kale.
+                    24 saac kasta waa hal maalin. Saacad
+                    dheeraad ahi waxay noqonaysaa maalin kale.
                   </small>
                 </div>
               )}
 
               <details className="rental-terms">
                 <summary>Shuruudaha kirada</summary>
+
                 <ul>
-                  <li>24 saac kasta waxaa loo xisaabinayaa hal maalin.</li>
-                  <li>Baabuurka waa in lagu soo celiyaa waqtiga lagu heshiiyey.</li>
-                  <li>Macmiilku waa inuu ilaaliyaa baabuurka.</li>
-                  <li>Dalabka waxaa ansixinaya maamulka Ducaysane.</li>
-                  <li>Lacag-bixinta hadda si ku-meel-gaar ah ayay u xanniban tahay ilaa nidaamka rasmiga ah la diyaariyo.</li>
+                  <li>
+                    24 saac kasta waxaa loo xisaabinayaa hal maalin.
+                  </li>
+                  <li>
+                    Baabuurka waa in lagu soo celiyaa waqtiga lagu heshiiyey.
+                  </li>
+                  <li>
+                    Macmiilku waa inuu ilaaliyaa baabuurka.
+                  </li>
+                  <li>
+                    Dalabka waxaa ansixinaya maamulka Ducaysane.
+                  </li>
+                  <li>
+                    Lacag-bixinta hadda si ku-meel-gaar ah ayay u
+                    xanniban tahay ilaa nidaamka rasmiga ah la diyaariyo.
+                  </li>
                 </ul>
 
                 <label className="terms-check">
@@ -841,6 +1036,7 @@ export default function App() {
                       setError('');
                     }}
                   />
+
                   Waan akhriyey, waana aqbalay shuruudaha kirada.
                 </label>
               </details>
@@ -857,7 +1053,8 @@ export default function App() {
 
               {checking && (
                 <p className="privacy">
-                  Baabuurka ayaa la hubinayaa, kadibna codsigaaga ayaa la dirayaa.
+                  Baabuurka ayaa la hubinayaa, kadibna
+                  codsigaaga ayaa la dirayaa.
                 </p>
               )}
 
@@ -870,27 +1067,40 @@ export default function App() {
             </form>
 
             <p className="privacy">
-              Waqtiga kirada waxaa lagu xisaabinayaa waqtiga Hargeysa (UTC+3).
+              Waqtiga kirada waxaa lagu xisaabinayaa
+              waqtiga Hargeysa (UTC+3).
             </p>
           </div>
         </div>
       )}
 
+      {/* BOTTOM NAVIGATION */}
+
       <nav className="bottom-nav">
         <a href="#cars">
-          <CarFront /><span>Baabuurta</span>
+          <CarFront />
+          <span>Baabuurta</span>
         </a>
+
         <a href="#cars">
-          <CalendarDays /><span>Dalbo</span>
+          <CalendarDays />
+          <span>Dalbo</span>
         </a>
-        <a href="https://wa.me/252" target="_blank" rel="noreferrer">
-          <Phone /><span>Nala xiriir</span>
+
+        <a
+          href="https://wa.me/252"
+          target="_blank"
+          rel="noreferrer"
+        >
+          <Phone />
+          <span>Nala xiriir</span>
         </a>
       </nav>
 
       <footer>
         © {new Date().getFullYear()} Ducaysane Rental Car
       </footer>
+
     </div>
   );
 }
