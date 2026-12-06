@@ -1,9 +1,8 @@
-
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   CarFront, CalendarDays, Phone, Search, ArrowLeft,
   CheckCircle2, ShieldCheck, Clock, MapPin, XCircle,
-  User, Lock, LogOut
+  User, Lock, LogOut, Menu, X
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 
@@ -71,25 +70,16 @@ function carName(car) {
 }
 
 function carPrice(car) {
-  return first(
-    car,
-    ['daily_rate', 'daily_price', 'price_per_day', 'price'],
-    0
-  );
+  return first(car, ['daily_rate', 'daily_price', 'price_per_day', 'price'], 0);
 }
 
 function carStatus(car) {
-  return String(
-    first(car, ['status', 'availability'], 'available')
-  ).toLowerCase().trim();
+  return String(first(car, ['status', 'availability'], 'available'))
+    .toLowerCase().trim();
 }
 
 function carImage(car) {
-  return first(
-    car,
-    ['image_url', 'photo_url', 'image', 'picture'],
-    ''
-  );
+  return first(car, ['image_url', 'photo_url', 'image', 'picture'], '');
 }
 
 function unwrapResult(data) {
@@ -104,6 +94,8 @@ export default function App() {
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState(null);
 
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
   const [form, setForm] = useState({
     pickup: '',
     returnAt: '',
@@ -111,11 +103,9 @@ export default function App() {
     note: ''
   });
 
-  // Macmiilka hadda galay
   const [customer, setCustomer] = useState(null);
   const [customerPin, setCustomerPin] = useState('');
 
-  // Diiwaangelin / gelitaan
   const [authMode, setAuthMode] = useState('login');
   const [authForm, setAuthForm] = useState({
     name: '',
@@ -131,7 +121,6 @@ export default function App() {
   const [availability, setAvailability] = useState(null);
   const [success, setSuccess] = useState('');
 
-  // Codsiyada macmiilka
   const [trackingRequests, setTrackingRequests] = useState([]);
   const [trackingLoading, setTrackingLoading] = useState(false);
   const [trackingError, setTrackingError] = useState('');
@@ -180,8 +169,7 @@ export default function App() {
         'la heli karo'
       ].includes(status);
 
-      const text = `${carName(car)} ${car.description || ''}`
-        .toLowerCase();
+      const text = `${carName(car)} ${car.description || ''}`.toLowerCase();
 
       return available && text.includes(search.toLowerCase());
     });
@@ -192,6 +180,17 @@ export default function App() {
     form.returnAt,
     selected ? carPrice(selected) : 0
   );
+
+  function goToSection(id) {
+    setSidebarOpen(false);
+
+    setTimeout(() => {
+      document.getElementById(id)?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start'
+      });
+    }, 150);
+  }
 
   function updateForm(field, value) {
     setForm(previous => ({ ...previous, [field]: value }));
@@ -205,7 +204,6 @@ export default function App() {
     setAuthSuccess('');
   }
 
-  // Diiwaangelinta macmiilka
   async function registerCustomer(e) {
     e.preventDefault();
 
@@ -257,7 +255,6 @@ export default function App() {
         throw new Error(result.message || 'Diiwaangelintu way fashilantay.');
       }
 
-      // Gelitaan isla markiiba kadib diiwaangelinta
       const { data: loginData, error: loginError } = await supabase.rpc(
         'customer_login_with_pin',
         {
@@ -271,7 +268,9 @@ export default function App() {
       const account = unwrapResult(loginData);
 
       if (!account) {
-        throw new Error('Diiwaangelintu way dhacday, laakiin gelitaanku ma suurtagelin. Isku day inaad gasho.');
+        throw new Error(
+          'Diiwaangelintu way dhacday, laakiin gelitaanku ma suurtagelin. Isku day inaad gasho.'
+        );
       }
 
       if (account.success === false) {
@@ -286,8 +285,6 @@ export default function App() {
 
       setCustomer(loggedCustomer);
       setCustomerPin(pin);
-      localStorage.setItem('ducaysane_customer_name', loggedCustomer.name);
-      localStorage.setItem('ducaysane_customer_phone', loggedCustomer.phone);
 
       setAuthSuccess('Diiwaangelintaadu way guulaysatay.');
       setAuthForm({
@@ -305,7 +302,6 @@ export default function App() {
     }
   }
 
-  // Gelitaanka macmiilka
   async function loginCustomer(e) {
     e.preventDefault();
 
@@ -359,10 +355,6 @@ export default function App() {
       setCustomer(loggedCustomer);
       setCustomerPin(pin);
 
-      // PIN lama kaydinayo browser-ka
-      localStorage.setItem('ducaysane_customer_name', loggedCustomer.name);
-      localStorage.setItem('ducaysane_customer_phone', loggedCustomer.phone);
-
       setAuthSuccess('Si guul leh ayaad u gashay.');
       setAuthForm({
         name: '',
@@ -386,9 +378,6 @@ export default function App() {
     setTrackingRequests([]);
     setTrackingError('');
 
-    localStorage.removeItem('ducaysane_customer_name');
-    localStorage.removeItem('ducaysane_customer_phone');
-
     setAuthForm({
       name: '',
       phone: '',
@@ -399,7 +388,6 @@ export default function App() {
     setAuthSuccess('Waad ka baxday akoonkaaga.');
   }
 
-  // Soo qaad codsiyada adigoo PIN isticmaalaya
   async function loadMyRequests() {
     if (!customer?.phone || !customerPin) return;
 
@@ -500,7 +488,6 @@ export default function App() {
     };
   }
 
-  // Baajinta codsiga: PIN ayaa server-ka laga hubinayaa
   async function cancelRequest(request) {
     if (cancellingId || !request?.id || !customer || !customerPin) return;
 
@@ -554,7 +541,6 @@ export default function App() {
     }
   }
 
-  // Hubinta iyo dirista dalabka
   async function checkAvailability(e) {
     e.preventDefault();
 
@@ -602,7 +588,6 @@ export default function App() {
     setChecking(true);
 
     try {
-      // Hubin hordhac ah
       const { data, error: rpcError } = await supabase.rpc(
         'check_car_availability',
         {
@@ -626,7 +611,6 @@ export default function App() {
         return;
       }
 
-      // Dirista dalabka: PIN iyo helitaanka waxaa mar kale hubinaya server-ka
       const { data: submitData, error: submitError } = await supabase.rpc(
         'submit_customer_rental_request_with_pin',
         {
@@ -676,7 +660,238 @@ export default function App() {
 
   return (
     <div className="app-shell">
+
+      <style>{`
+        .side-overlay {
+          position: fixed;
+          inset: 0;
+          background: rgba(15,23,42,.55);
+          z-index: 9998;
+        }
+
+        .side-menu {
+          position: fixed;
+          top: 0;
+          left: 0;
+          bottom: 0;
+          width: 285px;
+          max-width: 85vw;
+          background: #142b42;
+          color: white;
+          z-index: 9999;
+          padding: 22px 16px;
+          box-sizing: border-box;
+          transform: translateX(-105%);
+          transition: transform .25s ease;
+          overflow-y: auto;
+          box-shadow: 8px 0 30px rgba(0,0,0,.15);
+        }
+
+        .side-menu.open {
+          transform: translateX(0);
+        }
+
+        .side-brand {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          padding: 12px 8px 25px;
+          border-bottom: 1px solid rgba(255,255,255,.12);
+        }
+
+        .side-brand-icon {
+          width: 46px;
+          height: 46px;
+          background: #167b78;
+          border-radius: 13px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+
+        .side-brand strong {
+          display: block;
+          font-size: 17px;
+        }
+
+        .side-brand small {
+          color: #a7c4d4;
+          font-size: 11px;
+          letter-spacing: 1.5px;
+        }
+
+        .side-close {
+          margin-left: auto;
+          border: 0;
+          background: rgba(255,255,255,.1);
+          color: white;
+          width: 34px;
+          height: 34px;
+          border-radius: 9px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+        }
+
+        .side-label {
+          margin: 25px 10px 10px;
+          color: #91b1c4;
+          font-size: 11px;
+          font-weight: 800;
+          letter-spacing: 1px;
+        }
+
+        .side-link {
+          width: 100%;
+          display: flex;
+          align-items: center;
+          gap: 13px;
+          padding: 14px 12px;
+          margin: 5px 0;
+          border: 0;
+          border-radius: 10px;
+          background: transparent;
+          color: #e5eef5;
+          text-align: left;
+          font-size: 14px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+
+        .side-link:hover,
+        .side-link.active {
+          background: #167b78;
+          color: white;
+        }
+
+        .side-footer {
+          margin-top: 35px;
+          padding: 15px 10px;
+          border-top: 1px solid rgba(255,255,255,.12);
+          color: #a7c4d4;
+          font-size: 12px;
+          line-height: 1.7;
+        }
+
+        .menu-button {
+          width: 42px;
+          height: 42px;
+          border: 0;
+          border-radius: 11px;
+          background: #142b42;
+          color: white;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          flex-shrink: 0;
+        }
+
+        .topbar {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+        }
+
+        .topbar > div:nth-child(2) {
+          flex: 1;
+        }
+
+        .account-card {
+          scroll-margin-top: 25px;
+        }
+
+        #cars,
+        #my-requests {
+          scroll-margin-top: 20px;
+        }
+      `}</style>
+
+      {/* SIDEBAR OVERLAY */}
+      {sidebarOpen && (
+        <div
+          className="side-overlay"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      {/* SIDEBAR */}
+      <aside className={`side-menu ${sidebarOpen ? 'open' : ''}`}>
+        <div className="side-brand">
+          <div className="side-brand-icon">
+            <CarFront size={26} />
+          </div>
+
+          <div>
+            <strong>Ducaysane</strong>
+            <small>RENTAL CAR</small>
+          </div>
+
+          <button
+            className="side-close"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Xir menu"
+          >
+            <X size={20} />
+          </button>
+        </div>
+
+        <div className="side-label">MENU-GA</div>
+
+        <button
+          className="side-link active"
+          onClick={() => goToSection('cars')}
+        >
+          <CarFront size={20} />
+          Baabuurta
+        </button>
+
+        <button
+          className="side-link"
+          onClick={() => goToSection('account')}
+        >
+          <User size={20} />
+          Akoonkayga
+        </button>
+
+        <button
+          className="side-link"
+          onClick={() => goToSection('my-requests')}
+        >
+          <CalendarDays size={20} />
+          Codsiyadayda
+        </button>
+
+        <button
+          className="side-link"
+          onClick={() => {
+            setSidebarOpen(false);
+            window.location.href = `tel:${OFFICE_PHONE}`;
+          }}
+        >
+          <Phone size={20} />
+          Nala xiriir
+        </button>
+
+        <div className="side-footer">
+          <ShieldCheck size={18} color="#36c4ad" />
+          <br />
+          Kirada baabuurta si fudud oo ammaan ah.
+          <br />
+          © {new Date().getFullYear()} Ducaysane Rental Car
+        </div>
+      </aside>
+
+      {/* HEADER */}
       <header className="topbar">
+        <button
+          className="menu-button"
+          onClick={() => setSidebarOpen(true)}
+          aria-label="Fur menu"
+        >
+          <Menu size={23} />
+        </button>
+
         <div className="brand-mark">
           <CarFront size={25} />
         </div>
@@ -692,13 +907,18 @@ export default function App() {
       </header>
 
       <main>
+        {/* HERO */}
         <section className="hero">
           <div className="hero-copy">
             <small>KIRADA BAABUURTA</small>
             <h1>Safarkaaga<br />si fudud u bilow.</h1>
             <p>Dooro baabuur ku habboon safarkaaga.</p>
 
-            <a href="#cars" className="hero-button">
+            <a
+              href="#cars"
+              className="hero-button"
+              onClick={() => setSidebarOpen(false)}
+            >
               Baabuurta eeg <ArrowLeft size={17} />
             </a>
           </div>
@@ -721,7 +941,8 @@ export default function App() {
 
         {/* AKOONKA MACMIILKA */}
         <section
-          id="my-requests"
+          id="account"
+          className="account-card"
           style={{
             margin: '24px 0',
             padding: 18,
@@ -1149,6 +1370,7 @@ export default function App() {
                 lineHeight: 1.6
               }}>
                 <ShieldCheck size={19} color="#167b78" />
+                <br />
                 PIN-kaaga si ammaan ah ayaa loo hubinayaa. Ha la wadaagin qof kale.
                 Telefoonka aad diiwaangeliso lama beddeli karo.
               </div>
@@ -1215,10 +1437,10 @@ export default function App() {
                     <button
                       onClick={() => {
                         if (!customer) {
-                          document.getElementById('my-requests')?.scrollIntoView({
-                            behavior: 'smooth'
-                          });
-                          setAuthError('Marka hore gal akoonkaaga ama is diiwaangeli.');
+                          goToSection('account');
+                          setAuthError(
+                            'Marka hore gal akoonkaaga ama is diiwaangeli.'
+                          );
                           return;
                         }
                         openBooking(car);
@@ -1404,6 +1626,11 @@ export default function App() {
         <a href="#cars">
           <CarFront />
           <span>Baabuurta</span>
+        </a>
+
+        <a href="#account">
+          <User />
+          <span>Akoonkayga</span>
         </a>
 
         <a href="#my-requests">
