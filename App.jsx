@@ -1,7 +1,8 @@
+
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   CarFront, CalendarDays, Phone, Search, ArrowLeft,
-  CheckCircle2, ShieldCheck, Clock, MapPin
+  CheckCircle2, ShieldCheck, Clock, MapPin, XCircle
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 
@@ -115,6 +116,9 @@ export default function App() {
   const [trackingRequests, setTrackingRequests] = useState([]);
   const [trackingLoading, setTrackingLoading] = useState(false);
   const [trackingError, setTrackingError] = useState('');
+
+  // Baajinta codsiga
+  const [cancellingId, setCancellingId] = useState(null);
 
   // Soo qaad baabuurta
   useEffect(() => {
@@ -292,6 +296,16 @@ export default function App() {
       };
     }
 
+    if (currentStatus === 'cancelled') {
+      return {
+        title: 'Codsiga waa la baajiyey',
+        message:
+          'Adiga ayaa ka noqday codsigan. Codsigaagu hadda ma shaqaynayo.',
+        color: '#64748b',
+        background: '#f1f5f9'
+      };
+    }
+
     return {
       title: 'Codsigaagu weli wuu sugayaa',
       message:
@@ -299,6 +313,69 @@ export default function App() {
       color: '#a16207',
       background: '#fef3c7'
     };
+  }
+
+  // Macmiilka oo baajinaya codsi pending ah
+  async function cancelRequest(request) {
+    if (cancellingId || !request?.id) return;
+
+    const status = String(request.status || '').toLowerCase();
+
+    if (status !== 'pending') {
+      alert('Codsigan lama baajin karo. Waxa la baajin karaa oo keliya codsiyada sugaya.');
+      return;
+    }
+
+    const confirmed = window.confirm(
+      'Ma hubtaa inaad ka noqonayso codsigan? Ficilkan lama soo celin karo.'
+    );
+
+    if (!confirmed) return;
+
+    setCancellingId(request.id);
+    setTrackingError('');
+
+    try {
+      // Update-ku wuxuu aqbalayaa oo keliya codsi weli pending ah.
+      const { data, error: cancelError } = await supabase
+        .from('rental_requests')
+        .update({ status: 'cancelled' })
+        .eq('id', request.id)
+        .eq('status', 'pending')
+        .select('id, status')
+        .maybeSingle();
+
+      if (cancelError) throw cancelError;
+
+      if (!data) {
+        throw new Error(
+          'Codsigan hadda ma aha pending. Waxaa laga yaabaa in maamulka hore u aqbalay ama u beddelay xaaladdiisa. Dib u hubi codsiyadaada.'
+        );
+      }
+
+      // Cusboonaysii shaashadda isla markiiba
+      setTrackingRequests(previous =>
+        previous.map(item =>
+          item.id === request.id
+            ? { ...item, status: 'cancelled' }
+            : item
+        )
+      );
+
+      alert('Codsigaaga si guul leh ayaa loo baajiyey.');
+
+      // Dib uga soo qaad xogta Supabase
+      await loadMyRequests(trackName, trackPhone);
+
+    } catch (err) {
+      alert(
+        'Baajinta codsiga way fashilantay: ' + err.message
+      );
+
+      await loadMyRequests(trackName, trackPhone);
+    } finally {
+      setCancellingId(null);
+    }
   }
 
   // Hubi baabuurka + dir codsiga Admin-ka
@@ -323,8 +400,6 @@ export default function App() {
       );
       return;
     }
-
-    // Shuruudaha khasab ma aha in la aqbalo
 
     const phone = form.phone.replace(/[\s-]/g, '');
 
@@ -637,8 +712,14 @@ export default function App() {
                   c => c.id === request.car_id
                 );
 
-                const approved =
-                  String(request.status || '').toLowerCase() === 'approved';
+                const status = String(
+                  request.status || ''
+                ).toLowerCase();
+
+                const approved = status === 'approved';
+                const pending = status === 'pending';
+                const cancelled = status === 'cancelled';
+                const rejected = status === 'rejected';
 
                 return (
                   <div
@@ -661,7 +742,7 @@ export default function App() {
                     }}>
                       {approved ? (
                         <CheckCircle2 size={21} />
-                      ) : request.status === 'rejected' ? (
+                      ) : rejected || cancelled ? (
                         <ShieldCheck size={21} />
                       ) : (
                         <Clock size={21} />
@@ -722,6 +803,43 @@ export default function App() {
                       )}
                     </div>
 
+                    {/* BAJINTA: PENDING KELIYA */}
+
+                    {pending && (
+                      <button
+                        type="button"
+                        disabled={cancellingId === request.id}
+                        onClick={() => cancelRequest(request)}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 8,
+                          width: '100%',
+                          marginTop: 14,
+                          padding: '13px 15px',
+                          border: 'none',
+                          borderRadius: 9,
+                          background: cancellingId === request.id
+                            ? '#94a3b8'
+                            : '#b91c1c',
+                          color: '#fff',
+                          fontWeight: 800,
+                          fontSize: 14,
+                          cursor: cancellingId === request.id
+                            ? 'not-allowed'
+                            : 'pointer'
+                        }}
+                      >
+                        <XCircle size={19} />
+                        {cancellingId === request.id
+                          ? 'Waa la baajinayaa...'
+                          : 'Ka Noqo Codsiga'}
+                      </button>
+                    )}
+
+                    {/* APPROVED: MA JIRO BADHAN BAJIN */}
+
                     {approved && (
                       <a
                         href={`tel:${OFFICE_PHONE}`}
@@ -745,18 +863,34 @@ export default function App() {
                       </a>
                     )}
 
-                    <div style={{
-                      marginTop: 10,
-                      padding: 10,
-                      borderRadius: 8,
-                      background: '#ffffffa8',
-                      color: info.color,
-                      fontSize: 12,
-                      fontWeight: 600
-                    }}>
-                      Xaaladdan si otomaatig ah ayaa loo
-                      cusboonaysiinayaa.
-                    </div>
+                    {cancelled && (
+                      <div style={{
+                        marginTop: 10,
+                        padding: 10,
+                        background: '#fff',
+                        borderRadius: 8,
+                        color: '#64748b',
+                        fontSize: 13,
+                        fontWeight: 700
+                      }}>
+                        Codsigan waa la baajiyey. Dib loogama noqon karo.
+                      </div>
+                    )}
+
+                    {!cancelled && (
+                      <div style={{
+                        marginTop: 10,
+                        padding: 10,
+                        borderRadius: 8,
+                        background: '#ffffffa8',
+                        color: info.color,
+                        fontSize: 12,
+                        fontWeight: 600
+                      }}>
+                        Xaaladdan si otomaatig ah ayaa loo
+                        cusboonaysiinayaa.
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -1006,8 +1140,6 @@ export default function App() {
                 </div>
               )}
 
-              {/* SHURUUDAHA WAA LA AKHRISAN KARAA, AQBALID KASBO MA AHA */}
-
               <details className="rental-terms">
                 <summary>Akhriso shuruudaha kirada (ikhtiyaari)</summary>
 
@@ -1076,9 +1208,7 @@ export default function App() {
           <span>Dalbo</span>
         </a>
 
-        <a
-          href={`tel:${OFFICE_PHONE}`}
-        >
+        <a href={`tel:${OFFICE_PHONE}`}>
           <Phone />
           <span>Nala xiriir</span>
         </a>
@@ -1090,4 +1220,4 @@ export default function App() {
 
     </div>
   );
-  }
+}
