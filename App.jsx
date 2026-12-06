@@ -89,6 +89,18 @@ function carImage(car) {
   );
 }
 
+// Style-ka qaybta la socodka codsiga
+const trackerInput = {
+  display: 'block',
+  width: '100%',
+  boxSizing: 'border-box',
+  marginTop: 7,
+  padding: 12,
+  border: '1px solid #cbd5e1',
+  borderRadius: 8,
+  fontSize: 15
+};
+
 export default function App() {
   const [cars, setCars] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -109,6 +121,13 @@ export default function App() {
   const [checking, setChecking] = useState(false);
   const [availability, setAvailability] = useState(null);
   const [success, setSuccess] = useState('');
+
+  // La socodka codsiyada macmiilka
+  const [trackName, setTrackName] = useState('');
+  const [trackPhone, setTrackPhone] = useState('');
+  const [trackingRequests, setTrackingRequests] = useState([]);
+  const [trackingLoading, setTrackingLoading] = useState(false);
+  const [trackingError, setTrackingError] = useState('');
 
   useEffect(() => {
     let alive = true;
@@ -199,7 +218,82 @@ export default function App() {
     setError('');
   }
 
-  // HAL BADHAN: Hubi baabuurka + dir codsiga Admin-ka
+  // Soo qaad codsiyada macmiilka
+  async function loadMyRequests(name, phone) {
+    if (!name.trim() || !phone.trim()) {
+      setTrackingError('Geli magacaaga iyo telefoonkaaga.');
+      return;
+    }
+
+    if (!supabase) {
+      setTrackingError('Supabase lama xirin.');
+      return;
+    }
+
+    setTrackingLoading(true);
+    setTrackingError('');
+
+    try {
+      const { data, error: rpcError } = await supabase.rpc(
+        'get_customer_rental_requests',
+        {
+          p_customer_name: name.trim(),
+          p_customer_phone: phone.trim()
+        }
+      );
+
+      if (rpcError) throw rpcError;
+
+      setTrackingRequests(data || []);
+
+      if (!data || data.length === 0) {
+        setTrackingError(
+          'Codsi laguma helin magaca iyo telefoonka aad gelisay. Hubi xogtaada.'
+        );
+      }
+    } catch (err) {
+      setTrackingError(
+        'Codsiyada lama soo qaadi karin: ' + err.message
+      );
+    } finally {
+      setTrackingLoading(false);
+    }
+  }
+
+  function handleTrackSubmit(e) {
+    e.preventDefault();
+    setTrackingRequests([]);
+    loadMyRequests(trackName, trackPhone);
+  }
+
+  function requestStatus(status) {
+    if (status === 'approved') {
+      return {
+        title: 'Codsigaaga waa la aqbalay!',
+        message: 'Hambalyo! Maamulka Ducaysane Rental Car ayaa aqbalay codsigaaga. Fadlan kala xiriir maamulka faahfaahinta kirada.',
+        color: '#15803d',
+        background: '#dcfce7'
+      };
+    }
+
+    if (status === 'rejected') {
+      return {
+        title: 'Codsigaaga waa la diiday',
+        message: 'Waan ka xunnahay. Maamulka Ducaysane Rental Car ma aqbalin codsigaaga.',
+        color: '#b91c1c',
+        background: '#fee2e2'
+      };
+    }
+
+    return {
+      title: 'Codsigaagu weli wuu sugayaa',
+      message: 'Codsigaaga waa la helay. Weli wuxuu sugayaa go’aanka maamulka.',
+      color: '#a16207',
+      background: '#fef3c7'
+    };
+  }
+
+  // Hubi baabuurka + dir codsiga Admin-ka
   async function checkAvailability(e) {
     e.preventDefault();
 
@@ -309,8 +403,7 @@ export default function App() {
         payment_status: 'unpaid'
       };
 
-      // 3. Si toos ah ugu dir Supabase.
-      // Admin App-ku wuxuu ka akhrinayaa rental_requests.
+      // 3. U dir Supabase
       const { error: insertError } = await supabase
         .from('rental_requests')
         .insert(requestData);
@@ -319,7 +412,15 @@ export default function App() {
         throw new Error('Dalabka lama dirin: ' + insertError.message);
       }
 
-      // 4. Guul: Supabase ayaa xaqiijisay kaydinta
+      // 4. Kaydi xogta macmiilka si uu u raaco codsigiisa
+      const customerName = form.name.trim();
+      const customerPhone = phone.replace(/^\+252/, '');
+
+      setTrackName(customerName);
+      setTrackPhone(customerPhone);
+      setTrackingRequests([]);
+      setTrackingError('');
+
       setAvailability({
         available: true,
         reason: 'Baabuurka waa la heli karaa.'
@@ -340,6 +441,9 @@ export default function App() {
         location: 'Hargeysa',
         note: ''
       });
+
+      // Soo qaad codsiga cusub
+      await loadMyRequests(customerName, customerPhone);
 
       window.scrollTo({
         top: 0,
@@ -393,6 +497,148 @@ export default function App() {
         {error && (
           <div className="notice error">{error}</div>
         )}
+
+        {/* LA SOCO CODSIGAYGA */}
+        <section
+          style={{
+            margin: '24px 0',
+            padding: 18,
+            background: '#fff',
+            border: '1px solid #e2e8f0',
+            borderRadius: 14
+          }}
+        >
+          <h2 style={{ marginTop: 0, color: '#142b42' }}>
+            La soco codsigayga
+          </h2>
+
+          <p style={{ color: '#64748b', fontSize: 14 }}>
+            Geli magaca iyo telefoonkii aad ku dirtay codsiga si aad u aragto jawaabta maamulka.
+          </p>
+
+          <form onSubmit={handleTrackSubmit}>
+            <label style={{ display: 'block', marginBottom: 12 }}>
+              Magacaaga
+              <input
+                required
+                value={trackName}
+                onChange={e => setTrackName(e.target.value)}
+                placeholder="Magaca aad ku dalbatay"
+                style={trackerInput}
+              />
+            </label>
+
+            <label style={{ display: 'block', marginBottom: 12 }}>
+              Telefoonka
+              <input
+                required
+                type="tel"
+                value={trackPhone}
+                onChange={e => setTrackPhone(e.target.value)}
+                placeholder="634002827"
+                style={trackerInput}
+              />
+            </label>
+
+            <button
+              type="submit"
+              disabled={trackingLoading}
+              style={{
+                width: '100%',
+                padding: 13,
+                border: 0,
+                borderRadius: 9,
+                background: '#142b42',
+                color: '#fff',
+                fontWeight: 700,
+                cursor: 'pointer'
+              }}
+            >
+              {trackingLoading
+                ? 'Waa la hubinayaa...'
+                : 'Hubi xaaladda codsigayga'}
+            </button>
+          </form>
+
+          {trackingError && (
+            <p style={{
+              color: '#b91c1c',
+              fontSize: 14,
+              marginTop: 14
+            }}>
+              {trackingError}
+            </p>
+          )}
+
+          {trackingRequests.map(request => {
+            const info = requestStatus(request.status);
+            const car = cars.find(c => c.id === request.car_id);
+
+            return (
+              <div
+                key={request.id}
+                style={{
+                  marginTop: 16,
+                  padding: 15,
+                  borderRadius: 12,
+                  background: info.background,
+                  border: `1px solid ${info.color}`
+                }}
+              >
+                <div style={{
+                  color: info.color,
+                  fontWeight: 800,
+                  fontSize: 17
+                }}>
+                  {info.title}
+                </div>
+
+                <p style={{
+                  color: '#334155',
+                  fontSize: 14,
+                  lineHeight: 1.6
+                }}>
+                  {info.message}
+                </p>
+
+                <div style={{ fontSize: 13, color: '#334155' }}>
+                  <p>
+                    <strong>Baabuurka:</strong>{' '}
+                    {car ? carName(car) : 'Toyota Mark II'}
+                  </p>
+                  <p>
+                    <strong>Qaadashada:</strong>{' '}
+                    {request.pickup_date}
+                  </p>
+                  <p>
+                    <strong>Soo celinta:</strong>{' '}
+                    {request.return_date}
+                  </p>
+                  <p>
+                    <strong>Goobta:</strong>{' '}
+                    {request.pickup_location || '—'}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => loadMyRequests(trackName, trackPhone)}
+                  disabled={trackingLoading}
+                  style={{
+                    padding: '9px 13px',
+                    border: 0,
+                    borderRadius: 8,
+                    background: '#142b42',
+                    color: '#fff',
+                    fontWeight: 700
+                  }}
+                >
+                  {trackingLoading ? 'Waa la hubinayaa...' : 'Dib u hubi'}
+                </button>
+              </div>
+            );
+          })}
+        </section>
 
         <section id="cars" className="section">
           <div className="section-heading">
