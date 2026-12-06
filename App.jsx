@@ -1,10 +1,11 @@
-
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   CarFront, CalendarDays, Phone, Search, ArrowLeft,
   CheckCircle2, ShieldCheck, Clock, MapPin
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
+
+const OFFICE_PHONE = '634445057';
 
 const money = value => {
   const n = Number(value);
@@ -59,7 +60,6 @@ function rentalCalculation(pickup, returnAt, dailyRate) {
   };
 }
 
-// Baabuurta fleet-kan waa Toyota Mark II
 function carName(car) {
   const plate = first(car, ['plate'], '');
   return plate
@@ -89,17 +89,6 @@ function carImage(car) {
   );
 }
 
-const trackerInput = {
-  display: 'block',
-  width: '100%',
-  boxSizing: 'border-box',
-  marginTop: 7,
-  padding: 12,
-  border: '1px solid #cbd5e1',
-  borderRadius: 8,
-  fontSize: 15
-};
-
 export default function App() {
   const [cars, setCars] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -116,7 +105,6 @@ export default function App() {
     note: ''
   });
 
-  const [termsAccepted, setTermsAccepted] = useState(false);
   const [checking, setChecking] = useState(false);
   const [availability, setAvailability] = useState(null);
   const [success, setSuccess] = useState('');
@@ -200,7 +188,6 @@ export default function App() {
     setError('');
     setSuccess('');
     setAvailability(null);
-    setTermsAccepted(false);
 
     setForm({
       name: '',
@@ -258,7 +245,7 @@ export default function App() {
     }
   }
 
-  // Si toos ah u soo celi xogta macmiilka marka app-ka la furo
+  // Soo celi xogta macmiilka marka app-ka la furo
   useEffect(() => {
     const savedName = localStorage.getItem(
       'ducaysane_customer_name'
@@ -275,7 +262,6 @@ export default function App() {
 
     loadMyRequests(savedName, savedPhone);
 
-    // Xaaladda codsiga dib u cusboonaysii 15 ilbiriqsi kasta
     const timer = setInterval(() => {
       loadMyRequests(savedName, savedPhone);
     }, 15000);
@@ -290,7 +276,7 @@ export default function App() {
       return {
         title: 'Codsigaaga waa la aqbalay!',
         message:
-          'Hambalyo! Maamulka Ducaysane Rental Car ayaa aqbalay codsigaaga. Fadlan kala xiriir maamulka faahfaahinta kirada.',
+          'Hambalyo! Maamulka Ducaysane Rental Car ayaa aqbalay codsigaaga. Fadlan kala xiriir xafiiska si aad u xaqiijiso faahfaahinta kirada.',
         color: '#15803d',
         background: '#dcfce7'
       };
@@ -338,10 +324,7 @@ export default function App() {
       return;
     }
 
-    if (!termsAccepted) {
-      setError('Fadlan akhri oo aqbal shuruudaha kirada.');
-      return;
-    }
+    // Shuruudaha khasab ma aha in la aqbalo
 
     const phone = form.phone.replace(/[\s-]/g, '');
 
@@ -419,11 +402,14 @@ export default function App() {
         return;
       }
 
-      // 2. Diyaari codsiga Customer-ka
+      // 2. Diyaari codsiga macmiilka
+      const customerName = form.name.trim();
+      const customerPhone = phone.replace(/^\+252/, '');
+
       const requestData = {
         car_id: selected.id,
-        customer_name: form.name.trim(),
-        customer_phone: phone.replace(/^\+252/, ''),
+        customer_name: customerName,
+        customer_phone: customerPhone,
         pickup_date: form.pickup.slice(0, 10),
         return_date: form.returnAt.slice(0, 10),
         pickup_at: pickupISO,
@@ -449,10 +435,7 @@ export default function App() {
         );
       }
 
-      // 4. Kaydi xogta macmiilka si uu si toos ah ula socdo
-      const customerName = form.name.trim();
-      const customerPhone = phone.replace(/^\+252/, '');
-
+      // 4. Kaydi xogta macmiilka
       localStorage.setItem(
         'ducaysane_customer_name',
         customerName
@@ -468,17 +451,11 @@ export default function App() {
       setTrackingRequests([]);
       setTrackingError('');
 
-      setAvailability({
-        available: true,
-        reason: 'Baabuurka waa la heli karaa.'
-      });
-
       setSuccess(
         'Dalabkaaga si guul leh ayaa loo diray! Maamulka Ducaysane ayaa kula soo xiriiri doona.'
       );
 
       setSelected(null);
-      setTermsAccepted(false);
 
       setForm({
         name: '',
@@ -489,7 +466,6 @@ export default function App() {
         note: ''
       });
 
-      // Soo qaad codsiyada cusub
       await loadMyRequests(customerName, customerPhone);
 
       window.scrollTo({
@@ -520,7 +496,7 @@ export default function App() {
           <span>RENTAL CAR</span>
         </div>
 
-        <a className="call" href="tel:+252">
+        <a className="call" href={`tel:${OFFICE_PHONE}`}>
           <Phone size={17} />
         </a>
       </header>
@@ -554,7 +530,7 @@ export default function App() {
           <div className="notice error">{error}</div>
         )}
 
-        {/* LA SOCO CODSIGAYGA - AUTOMATIC */}
+        {/* LA SOCO CODSIGAYGA */}
 
         <section
           id="my-requests"
@@ -661,6 +637,9 @@ export default function App() {
                   c => c.id === request.car_id
                 );
 
+                const approved =
+                  String(request.status || '').toLowerCase() === 'approved';
+
                 return (
                   <div
                     key={request.id}
@@ -680,7 +659,7 @@ export default function App() {
                       fontWeight: 800,
                       fontSize: 17
                     }}>
-                      {request.status === 'approved' ? (
+                      {approved ? (
                         <CheckCircle2 size={21} />
                       ) : request.status === 'rejected' ? (
                         <ShieldCheck size={21} />
@@ -742,6 +721,29 @@ export default function App() {
                         </p>
                       )}
                     </div>
+
+                    {approved && (
+                      <a
+                        href={`tel:${OFFICE_PHONE}`}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 8,
+                          marginTop: 8,
+                          padding: '12px 15px',
+                          borderRadius: 9,
+                          background: '#15803d',
+                          color: '#fff',
+                          textDecoration: 'none',
+                          fontWeight: 800,
+                          fontSize: 14
+                        }}
+                      >
+                        <Phone size={18} />
+                        Wac Xafiiska: 63-4445057
+                      </a>
+                    )}
 
                     <div style={{
                       marginTop: 10,
@@ -1004,8 +1006,10 @@ export default function App() {
                 </div>
               )}
 
+              {/* SHURUUDAHA WAA LA AKHRISAN KARAA, AQBALID KASBO MA AHA */}
+
               <details className="rental-terms">
-                <summary>Shuruudaha kirada</summary>
+                <summary>Akhriso shuruudaha kirada (ikhtiyaari)</summary>
 
                 <ul>
                   <li>
@@ -1021,24 +1025,9 @@ export default function App() {
                     Dalabka waxaa ansixinaya maamulka Ducaysane.
                   </li>
                   <li>
-                    Lacag-bixinta hadda si ku-meel-gaar ah ayay u
-                    xanniban tahay ilaa nidaamka rasmiga ah la diyaariyo.
+                    Lacag-bixinta waxaa lagu xaqiijinayaa nidaamka rasmiga ah.
                   </li>
                 </ul>
-
-                <label className="terms-check">
-                  <input
-                    type="checkbox"
-                    checked={termsAccepted}
-                    onChange={e => {
-                      setTermsAccepted(e.target.checked);
-                      setAvailability(null);
-                      setError('');
-                    }}
-                  />
-
-                  Waan akhriyey, waana aqbalay shuruudaha kirada.
-                </label>
               </details>
 
               <button
@@ -1088,9 +1077,7 @@ export default function App() {
         </a>
 
         <a
-          href="https://wa.me/252"
-          target="_blank"
-          rel="noreferrer"
+          href={`tel:${OFFICE_PHONE}`}
         >
           <Phone />
           <span>Nala xiriir</span>
@@ -1103,4 +1090,4 @@ export default function App() {
 
     </div>
   );
-}
+  }
