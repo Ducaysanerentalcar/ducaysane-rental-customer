@@ -8,6 +8,7 @@ import { supabase } from './supabaseClient';
 
 const OFFICE_PHONE = '634445057';
 const SESSION_KEY = 'ducaysane_customer_session';
+const REJECTED_VISIBLE_MS = 5 * 60 * 1000;
 
 const money = value => {
   const n = Number(value);
@@ -97,7 +98,7 @@ const fieldStyle = {
 
 export default function App() {
   const [cars, setCars] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState(null);
@@ -136,7 +137,10 @@ export default function App() {
   const [trackingError, setTrackingError] = useState('');
   const [cancellingId, setCancellingId] = useState(null);
 
-  // RESTORE LOGIN SESSION
+  // Waqtiga codsiga la diiday markii ugu horreysay ee app-ku arko
+  const [rejectedSeenAt, setRejectedSeenAt] = useState({});
+
+  // RESTORE SESSION
   useEffect(() => {
     try {
       const saved = sessionStorage.getItem(SESSION_KEY);
@@ -169,20 +173,28 @@ export default function App() {
         })
       );
     } catch {
-      // Session storage unavailable; login remains active until page refresh.
+      // Session-ku wuu shaqaynayaa inta app-ku furan yahay.
     }
   }
 
-  // LOAD CARS
+  // LOAD CARS - MACMIIL LOGIN SAMEEYAY OO KELIYA
   useEffect(() => {
     let alive = true;
 
     async function loadCars() {
+      if (!customer) {
+        setCars([]);
+        setLoading(false);
+        return;
+      }
+
       if (!supabase) {
         setError('Supabase lama xirin. Hubi settings-ka app-ka.');
         setLoading(false);
         return;
       }
+
+      setLoading(true);
 
       const { data, error: err } = await supabase
         .from('cars')
@@ -193,6 +205,7 @@ export default function App() {
 
       if (err) {
         setError('Baabuurta lama soo qaadi karin: ' + err.message);
+        setCars([]);
       } else {
         setCars(data || []);
       }
@@ -205,11 +218,12 @@ export default function App() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [customer]);
 
   const visibleCars = useMemo(() => {
     return cars.filter(car => {
       const status = carStatus(car);
+
       const available = [
         'available',
         'active',
@@ -252,7 +266,7 @@ export default function App() {
     setAuthSuccess('');
   }
 
-  // REGISTER CUSTOMER
+  // REGISTER
   async function registerCustomer(e) {
     e.preventDefault();
     if (authLoading) return;
@@ -348,7 +362,7 @@ export default function App() {
     }
   }
 
-  // LOGIN CUSTOMER
+  // LOGIN
   async function loginCustomer(e) {
     e.preventDefault();
     if (authLoading) return;
@@ -424,8 +438,11 @@ export default function App() {
 
     setCustomer(null);
     setCustomerPin('');
+    setCars([]);
     setTrackingRequests([]);
     setTrackingError('');
+    setRejectedSeenAt({});
+    setSelected(null);
     setSidebarOpen(false);
 
     setAuthForm({
@@ -464,9 +481,26 @@ export default function App() {
 
       if (rpcError) throw rpcError;
 
-      setTrackingRequests(data || []);
+      const requests = data || [];
+      setTrackingRequests(requests);
 
-      if (!data || data.length === 0) {
+      // Mark rejected requests when first seen
+      setRejectedSeenAt(previous => {
+        const next = { ...previous };
+
+        requests.forEach(request => {
+          if (
+            String(request.status || '').toLowerCase() === 'rejected' &&
+            !next[request.id]
+          ) {
+            next[request.id] = Date.now();
+          }
+        });
+
+        return next;
+      });
+
+      if (requests.length === 0) {
         setTrackingError('Weli wax codsi ah lagama helin akoonkaaga.');
       }
     } catch (err) {
@@ -488,7 +522,34 @@ export default function App() {
     return () => clearInterval(timer);
   }, [customer?.phone, customerPin]);
 
+  // Remove rejected request from visible list after 5 minutes
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setRejectedSeenAt(previous => ({ ...previous }));
+    }, 10000);
+
+    return () => clearInterval(timer);
+  }, []);
+
+  const visibleRequests = trackingRequests.filter(request => {
+    const status = String(request.status || '').toLowerCase();
+
+    if (status !== 'rejected') return true;
+
+    const seenAt = rejectedSeenAt[request.id];
+
+    if (!seenAt) return true;
+
+    return Date.now() - seenAt < REJECTED_VISIBLE_MS;
+  });
+
   function openBooking(car) {
+    if (!customer) {
+      setAuthError('Marka hore gal akoonkaaga.');
+      goToSection('account');
+      return;
+    }
+
     setSelected(car);
     setError('');
     setSuccess('');
@@ -873,6 +934,40 @@ export default function App() {
           font-weight: 800;
           cursor: pointer;
         }
+
+        .header-login {
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          padding: 10px 12px;
+          border-radius: 9px;
+          background: #167b78;
+          color: white;
+          text-decoration: none;
+          font-size: 12px;
+          font-weight: 800;
+          white-space: nowrap;
+        }
+
+        .login-required {
+          padding: 20px;
+          background: #fff;
+          border: 1px solid #dbeafe;
+          border-radius: 14px;
+          text-align: center;
+          color: #142b42;
+          margin: 20px 0;
+        }
+
+        .login-required button {
+          margin-top: 10px;
+          padding: 13px 20px;
+          border: 0;
+          border-radius: 9px;
+          background: #167b78;
+          color: white;
+          font-weight: 800;
+        }
       `}</style>
 
       {sidebarOpen && (
@@ -905,20 +1000,31 @@ export default function App() {
 
         <div className="side-label">MENU-GA</div>
 
-        <button className="side-link" onClick={() => goToSection('cars')}>
-          <CarFront size={20} />
-          Baabuurta
-        </button>
+        {customer && (
+          <>
+            <button className="side-link" onClick={() => goToSection('cars')}>
+              <CarFront size={20} />
+              Baabuurta
+            </button>
 
-        <button className="side-link" onClick={() => goToSection('account')}>
-          <User size={20} />
-          Akoonkayga
-        </button>
+            <button className="side-link" onClick={() => goToSection('account')}>
+              <User size={20} />
+              Akoonkayga
+            </button>
 
-        <button className="side-link" onClick={() => goToSection('my-requests')}>
-          <CalendarDays size={20} />
-          Codsiyadayda
-        </button>
+            <button className="side-link" onClick={() => goToSection('my-requests')}>
+              <CalendarDays size={20} />
+              Codsiyadayda
+            </button>
+          </>
+        )}
+
+        {!customer && (
+          <button className="side-link" onClick={() => goToSection('account')}>
+            <User size={20} />
+            Gelitaan / Akoonkayga
+          </button>
+        )}
 
         <button
           className="side-link"
@@ -974,6 +1080,16 @@ export default function App() {
           <span>RENTAL CAR</span>
         </div>
 
+        {!sessionLoading && !customer && (
+          <button
+            className="header-login"
+            onClick={() => goToSection('account')}
+          >
+            <User size={17} />
+            Gelitaan
+          </button>
+        )}
+
         <a className="call" href={`tel:${OFFICE_PHONE}`}>
           <Phone size={17} />
         </a>
@@ -985,15 +1101,30 @@ export default function App() {
           <div className="hero-copy">
             <small>KIRADA BAABUURTA</small>
             <h1>Safarkaaga<br />si fudud u bilow.</h1>
-            <p>Dooro baabuur ku habboon safarkaaga.</p>
+            <p>
+              {customer
+                ? 'Dooro baabuur ku habboon safarkaaga.'
+                : 'Gal akoonkaaga si aad u aragto baabuurta oo aad kiraysato.'}
+            </p>
 
-            <a
-              href="#cars"
-              className="hero-button"
-              onClick={() => setSidebarOpen(false)}
-            >
-              Baabuurta eeg <ArrowLeft size={17} />
-            </a>
+            {customer && (
+              <a
+                href="#cars"
+                className="hero-button"
+                onClick={() => setSidebarOpen(false)}
+              >
+                Baabuurta eeg <ArrowLeft size={17} />
+              </a>
+            )}
+
+            {!customer && (
+              <button
+                className="hero-button"
+                onClick={() => goToSection('account')}
+              >
+                Gal Akoonkayga <User size={17} />
+              </button>
+            )}
           </div>
 
           <div className="hero-car">
@@ -1110,7 +1241,7 @@ export default function App() {
                 </p>
               )}
 
-              {trackingRequests.map(request => {
+              {visibleRequests.map(request => {
                 const info = requestStatus(request.status);
                 const car = cars.find(c => c.id === request.car_id);
                 const status = String(request.status || '').toLowerCase();
@@ -1243,6 +1374,19 @@ export default function App() {
                   </div>
                 );
               })}
+
+              {visibleRequests.length === 0 && !trackingLoading && (
+                <div style={{
+                  padding: 15,
+                  marginTop: 12,
+                  background: '#f1f5f9',
+                  borderRadius: 10,
+                  color: '#64748b',
+                  fontSize: 14
+                }}>
+                  Ma jiraan codsiyo hadda muuqda.
+                </div>
+              )}
             </>
           ) : (
             <>
@@ -1252,7 +1396,8 @@ export default function App() {
                 </h2>
 
                 <p style={{ color: '#64748b', fontSize: 13, marginBottom: 0 }}>
-                  Telefoonkaaga iyo PIN-kaaga ayaa lagu ilaalinayaa codsiyadaada.
+                  Marka hore gal akoonkaaga si aad u aragto baabuurta, u dalbato
+                  kirada, una hubiso codsiyadaada.
                 </p>
               </div>
 
@@ -1415,87 +1560,95 @@ export default function App() {
           )}
         </section>
 
-        {/* CARS */}
-        <section id="cars" className="section">
-          <div className="section-heading">
-            <div>
-              <small>DUCAYSANE FLEET</small>
-              <h2>Baabuurta la heli karo</h2>
+        {/* CARS - LOGIN REQUIRED */}
+        {customer && (
+          <section id="cars" className="section">
+            <div className="section-heading">
+              <div>
+                <small>DUCAYSANE FLEET</small>
+                <h2>Baabuurta la heli karo</h2>
+              </div>
+
+              <span className="count">{visibleCars.length}</span>
             </div>
 
-            <span className="count">{visibleCars.length}</span>
-          </div>
+            <label className="search">
+              <Search size={18} />
+              <input
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+                placeholder="Raadi taarikada baabuurka..."
+              />
+            </label>
 
-          <label className="search">
-            <Search size={18} />
-            <input
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              placeholder="Raadi taarikada baabuurka..."
-            />
-          </label>
+            {loading ? (
+              <div className="loading">Baabuurta waa la soo rarayaa...</div>
+            ) : visibleCars.length === 0 ? (
+              <div className="empty">Baabuur lama helin. Fadlan mar dambe isku day.</div>
+            ) : (
+              <div className="car-grid">
+                {visibleCars.map(car => (
+                  <article className="car-card" key={car.id}>
+                    <div className="car-photo">
+                      {carImage(car) ? (
+                        <img src={carImage(car)} alt={carName(car)} />
+                      ) : (
+                        <CarFront size={70} />
+                      )}
 
-          {loading ? (
-            <div className="loading">Baabuurta waa la soo rarayaa...</div>
-          ) : visibleCars.length === 0 ? (
-            <div className="empty">Baabuur lama helin. Fadlan mar dambe isku day.</div>
-          ) : (
-            <div className="car-grid">
-              {visibleCars.map(car => (
-                <article className="car-card" key={car.id}>
-                  <div className="car-photo">
-                    {carImage(car) ? (
-                      <img src={carImage(car)} alt={carName(car)} />
-                    ) : (
-                      <CarFront size={70} />
-                    )}
-
-                    <span className="available">La heli karo</span>
-                  </div>
-
-                  <div className="car-info">
-                    <h3>{carName(car)}</h3>
-
-                    <p>
-                      {first(car, ['description', 'details'], 'Baabuur diyaar u ah safarkaaga.')}
-                    </p>
-
-                    <div className="price">
-                      {money(carPrice(car))}
-                      <small> / maalintii</small>
+                      <span className="available">La heli karo</span>
                     </div>
 
-                    <button
-                      onClick={() => {
-                        if (!customer) {
-                          goToSection('account');
-                          setAuthError('Marka hore gal akoonkaaga ama is diiwaangeli.');
-                          return;
-                        }
+                    <div className="car-info">
+                      <h3>{carName(car)}</h3>
 
-                        openBooking(car);
-                      }}
-                    >
-                      Dalbo baabuurka <ArrowLeft size={17} />
-                    </button>
-                  </div>
-                </article>
-              ))}
+                      <p>
+                        {first(car, ['description', 'details'], 'Baabuur diyaar u ah safarkaaga.')}
+                      </p>
+
+                      <div className="price">
+                        {money(carPrice(car))}
+                        <small> / maalintii</small>
+                      </div>
+
+                      <button onClick={() => openBooking(car)}>
+                        Dalbo baabuurka <ArrowLeft size={17} />
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {!customer && !sessionLoading && (
+          <section className="login-required">
+            <ShieldCheck size={35} color="#167b78" />
+            <h2>Baabuurta iyo dalabka kirada</h2>
+            <p>
+              Baabuurta iyo adeegga kirada waxaa arki kara macmiilka
+              akoonkiisa galay oo keliya.
+            </p>
+            <button onClick={() => goToSection('account')}>
+              Gal Akoonkayga
+            </button>
+          </section>
+        )}
+
+        {customer && (
+          <section className="trust">
+            <ShieldCheck />
+            <div>
+              <strong>Dalab ammaan ah</strong>
+              <p>PIN-ka macmiilka iyo helitaanka baabuurka waxaa hubinaya Supabase.</p>
             </div>
-          )}
-        </section>
-
-        <section className="trust">
-          <ShieldCheck />
-          <div>
-            <strong>Dalab ammaan ah</strong>
-            <p>PIN-ka macmiilka iyo helitaanka baabuurka waxaa hubinaya Supabase.</p>
-          </div>
-        </section>
+          </section>
+        )}
       </main>
 
-      {/* BOOKING MODAL */}
-      {selected && (
+      {/* BOOKING MODAL - LOGIN REQUIRED */}
+      {selected && customer && (
         <div className="modal-backdrop" onClick={closeBooking}>
           <div className="booking-modal" onClick={e => e.stopPropagation()}>
             <button
@@ -1523,9 +1676,9 @@ export default function App() {
               color: '#142b42',
               fontSize: 14
             }}>
-              <strong>{customer?.name}</strong>
+              <strong>{customer.name}</strong>
               <br />
-              <Phone size={14} /> {customer?.phone}
+              <Phone size={14} /> {customer.phone}
               <br />
               <small>Dalabkan wuxuu ku xiran yahay akoonkaaga.</small>
             </div>
@@ -1641,28 +1794,30 @@ export default function App() {
         </div>
       )}
 
-      {/* BOTTOM NAVIGATION */}
-      <nav className="bottom-nav">
-        <a href="#cars">
-          <CarFront />
-          <span>Baabuurta</span>
-        </a>
+      {/* BOTTOM NAVIGATION - LOGIN USERS ONLY */}
+      {customer && (
+        <nav className="bottom-nav">
+          <a href="#cars">
+            <CarFront />
+            <span>Baabuurta</span>
+          </a>
 
-        <a href="#account">
-          <User />
-          <span>Akoonkayga</span>
-        </a>
+          <a href="#account">
+            <User />
+            <span>Akoonkayga</span>
+          </a>
 
-        <a href="#my-requests">
-          <CalendarDays />
-          <span>Codsiyadayda</span>
-        </a>
+          <a href="#my-requests">
+            <CalendarDays />
+            <span>Codsiyadayda</span>
+          </a>
 
-        <a href={`tel:${OFFICE_PHONE}`}>
-          <Phone />
-          <span>Nala xiriir</span>
-        </a>
-      </nav>
+          <a href={`tel:${OFFICE_PHONE}`}>
+            <Phone />
+            <span>Nala xiriir</span>
+          </a>
+        </nav>
+      )}
 
       <footer>
         © {new Date().getFullYear()} Ducaysane Rental Car
