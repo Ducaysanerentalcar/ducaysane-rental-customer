@@ -137,9 +137,11 @@ export default function App() {
   const [trackingError, setTrackingError] = useState('');
   const [cancellingId, setCancellingId] = useState(null);
 
+  // Session-ka waxaa lagu kaydinayaa localStorage si login-ku u sii jiro
+  // marka browser-ka ama app-ka dib loo furo.
   useEffect(() => {
     try {
-      const saved = sessionStorage.getItem(SESSION_KEY);
+      const saved = localStorage.getItem(SESSION_KEY);
 
       if (saved) {
         const session = JSON.parse(saved);
@@ -150,7 +152,7 @@ export default function App() {
         }
       }
     } catch {
-      sessionStorage.removeItem(SESSION_KEY);
+      localStorage.removeItem(SESSION_KEY);
     } finally {
       setSessionLoading(false);
     }
@@ -161,17 +163,17 @@ export default function App() {
     setCustomerPin(pin);
 
     try {
-      sessionStorage.setItem(
+      localStorage.setItem(
         SESSION_KEY,
         JSON.stringify({ customer: account, pin })
       );
     } catch {
-      // Login-ku wuxuu shaqaynayaa inta boggu furan yahay.
+      // Session-ku wuxuu shaqaynayaa inta app-ku furan yahay.
     }
   }
 
-  // Baabuurta xogtooda waxaa la soo qaadaa, laakiin qof aan login
-  // samayn ma arki karo qaybta baabuurta.
+  // Baabuurta xogtooda waa la soo qaadaa, laakiin lama muujinayo
+  // ilaa macmiilku login sameeyo.
   useEffect(() => {
     let alive = true;
 
@@ -423,7 +425,7 @@ export default function App() {
   }
 
   function logoutCustomer() {
-    sessionStorage.removeItem(SESSION_KEY);
+    localStorage.removeItem(SESSION_KEY);
 
     setCustomer(null);
     setCustomerPin('');
@@ -467,7 +469,6 @@ export default function App() {
 
       if (rpcError) throw rpcError;
 
-      // Codsiyada hore lama tirtirayo; xogta server-ka ayaa la cusboonaysiinayaa.
       setTrackingRequests(Array.isArray(data) ? data : []);
 
       if (!data || data.length === 0) {
@@ -883,21 +884,6 @@ export default function App() {
           margin-top: 4px;
         }
 
-        .header-login {
-          display: flex;
-          align-items: center;
-          gap: 7px;
-          padding: 11px 12px;
-          border: 1px solid rgba(255,255,255,.2);
-          border-radius: 10px;
-          background: #167b78;
-          color: white;
-          font-weight: 800;
-          font-size: 13px;
-          cursor: pointer;
-          white-space: nowrap;
-        }
-
         .call {
           width: 43px;
           height: 43px;
@@ -908,6 +894,7 @@ export default function App() {
           align-items: center;
           justify-content: center;
           flex-shrink: 0;
+          margin-left: auto;
         }
 
         main { max-width: 1100px; margin: auto; padding: 18px; }
@@ -1171,7 +1158,6 @@ export default function App() {
           .brand-mark { width: 42px; height: 46px; }
           .brand-name strong { font-size: 16px; }
           .brand-name span { font-size: 9px; }
-          .header-login { padding: 10px 8px; font-size: 12px; }
           .call { width: 38px; height: 40px; }
           main { padding: 12px; }
           .hero { padding: 27px 18px; }
@@ -1209,9 +1195,11 @@ export default function App() {
 
         <div className="side-label">MENU-GA</div>
 
-        <button className="side-link" onClick={() => goToSection('cars')}>
-          <CarFront size={21} /> Baabuurta
-        </button>
+        {customer && (
+          <button className="side-link" onClick={() => goToSection('cars')}>
+            <CarFront size={21} /> Baabuurta
+          </button>
+        )}
 
         <button className="side-link" onClick={() => goToSection('account')}>
           <User size={21} /> Akoonkayga
@@ -1255,7 +1243,7 @@ export default function App() {
         </div>
       </aside>
 
-      {/* HEADER: Gelitaan oo keliya marka macmiilku aanu login ahayn */}
+      {/* HEADER */}
       <header className="topbar">
         <button
           className="menu-button"
@@ -1274,55 +1262,47 @@ export default function App() {
           <span>RENTAL CAR</span>
         </div>
 
-        {!sessionLoading && !customer && (
-          <button
-            className="header-login"
-            onClick={() => goToSection('account')}
-          >
-            <User size={17} />
-            Gelitaan
-          </button>
-        )}
-
         <a className="call" href={`tel:${OFFICE_PHONE}`}>
           <Phone size={18} />
         </a>
       </header>
 
       <main>
-        <section className="hero">
-          <div className="hero-copy">
-            <small>KIRADA BAABUURTA</small>
-            <h1>Safarkaaga<br />si fudud u bilow.</h1>
-            <p>
-              {customer
-                ? 'Dooro baabuur ku habboon safarkaaga.'
-                : 'Gal akoonkaaga si aad u aragto baabuurta oo aad kiraysato.'}
-            </p>
+        {/* Hero wuxuu muuqanayaa oo keliya marka macmiilku login yahay */}
+        {customer && (
+          <section className="hero">
+            <div className="hero-copy">
+              <small>KIRADA BAABUURTA</small>
+              <h1>Safarkaaga<br />si fudud u bilow.</h1>
+              <p>Dooro baabuur ku habboon safarkaaga.</p>
 
-            <button
-              className="hero-button"
-              onClick={() => goToSection(customer ? 'cars' : 'account')}
-              style={{ border: 0, cursor: 'pointer' }}
-            >
-              {customer ? 'Baabuurta eeg' : 'Gal Akoonkayga'}
-              <ArrowLeft size={17} />
-            </button>
-          </div>
+              <button
+                className="hero-button"
+                onClick={() => goToSection('cars')}
+                style={{ border: 0, cursor: 'pointer' }}
+              >
+                Baabuurta eeg
+                <ArrowLeft size={17} />
+              </button>
+            </div>
 
-          <div className="hero-car">
-            <CarFront size={100} />
-          </div>
-        </section>
+            <div className="hero-car">
+              <CarFront size={100} />
+            </div>
+          </section>
+        )}
 
-        {success && (
+        {/* Fariimaha guud waxaa loo muujinayaa macmiilka login-ka ah */}
+        {customer && success && (
           <div className="notice success">
             <CheckCircle2 size={21} />
             <span>{success}</span>
           </div>
         )}
 
-        {error && <div className="notice error">{error}</div>}
+        {customer && error && (
+          <div className="notice error">{error}</div>
+        )}
 
         {/* ACCOUNT */}
         <section id="account" className="account-card">
@@ -1728,17 +1708,18 @@ export default function App() {
                     </article>
                   ))}
                 </div>
-              </section>
+              )}
+            </section>
 
-              <section className="trust">
-                <ShieldCheck size={27} />
-                <div>
-                  <strong>Dalab ammaan ah</strong>
-                  <p>PIN-ka macmiilka iyo helitaanka baabuurka waxaa hubinaya Supabase.</p>
-                </div>
-              </section>
-            </>
-          )}
+            <section className="trust">
+              <ShieldCheck size={27} />
+              <div>
+                <strong>Dalab ammaan ah</strong>
+                <p>PIN-ka macmiilka iyo helitaanka baabuurka waxaa hubinaya Supabase.</p>
+              </div>
+            </section>
+          </>
+        )}
       </main>
 
       {/* BOOKING MODAL */}
@@ -1926,4 +1907,4 @@ export default function App() {
       </footer>
     </div>
   );
-                                                     }
+        }
