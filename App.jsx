@@ -2,7 +2,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   CarFront, CalendarDays, Phone, Search, ArrowLeft,
-  CheckCircle2, ShieldCheck, Clock, MapPin, XCircle
+  CheckCircle2, ShieldCheck, Clock, MapPin, XCircle,
+  User, Lock, LogOut
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 
@@ -17,16 +18,19 @@ const money = value => {
 
 const first = (obj, keys, fallback = '') => {
   for (const key of keys) {
-    if (
-      obj?.[key] !== undefined &&
-      obj[key] !== null &&
-      obj[key] !== ''
-    ) return obj[key];
+    if (obj?.[key] !== undefined && obj[key] !== null && obj[key] !== '') {
+      return obj[key];
+    }
   }
   return fallback;
 };
 
-// Waqtiga Hargeysa UTC+3
+function normalizePhone(value) {
+  let phone = String(value || '').replace(/[\s-]/g, '');
+  phone = phone.replace(/^\+252/, '').replace(/^252/, '');
+  return phone;
+}
+
 function hargeisaNowInput(extraMinutes = 10) {
   const now = new Date();
   const hargeisa = new Date(
@@ -63,9 +67,7 @@ function rentalCalculation(pickup, returnAt, dailyRate) {
 
 function carName(car) {
   const plate = first(car, ['plate'], '');
-  return plate
-    ? `Toyota Mark II • ${plate}`
-    : 'Toyota Mark II';
+  return plate ? `Toyota Mark II • ${plate}` : 'Toyota Mark II';
 }
 
 function carPrice(car) {
@@ -90,6 +92,11 @@ function carImage(car) {
   );
 }
 
+function unwrapResult(data) {
+  if (Array.isArray(data)) return data[0] ?? null;
+  return data;
+}
+
 export default function App() {
   const [cars, setCars] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -98,29 +105,38 @@ export default function App() {
   const [selected, setSelected] = useState(null);
 
   const [form, setForm] = useState({
-    name: '',
-    phone: '',
     pickup: '',
     returnAt: '',
     location: 'Hargeysa',
     note: ''
   });
 
+  // Macmiilka hadda galay
+  const [customer, setCustomer] = useState(null);
+  const [customerPin, setCustomerPin] = useState('');
+
+  // Diiwaangelin / gelitaan
+  const [authMode, setAuthMode] = useState('login');
+  const [authForm, setAuthForm] = useState({
+    name: '',
+    phone: '',
+    pin: '',
+    confirmPin: ''
+  });
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState('');
+  const [authSuccess, setAuthSuccess] = useState('');
+
   const [checking, setChecking] = useState(false);
   const [availability, setAvailability] = useState(null);
   const [success, setSuccess] = useState('');
 
-  // La socodka codsiyada macmiilka
-  const [trackName, setTrackName] = useState('');
-  const [trackPhone, setTrackPhone] = useState('');
+  // Codsiyada macmiilka
   const [trackingRequests, setTrackingRequests] = useState([]);
   const [trackingLoading, setTrackingLoading] = useState(false);
   const [trackingError, setTrackingError] = useState('');
-
-  // Baajinta codsiga
   const [cancellingId, setCancellingId] = useState(null);
 
-  // Soo qaad baabuurta
   useEffect(() => {
     let alive = true;
 
@@ -157,7 +173,6 @@ export default function App() {
   const visibleCars = useMemo(() => {
     return cars.filter(car => {
       const status = carStatus(car);
-
       const available = [
         'available',
         'active',
@@ -179,13 +194,252 @@ export default function App() {
   );
 
   function updateForm(field, value) {
-    setForm(previous => ({
-      ...previous,
-      [field]: value
-    }));
+    setForm(previous => ({ ...previous, [field]: value }));
     setAvailability(null);
     setError('');
   }
+
+  function updateAuth(field, value) {
+    setAuthForm(previous => ({ ...previous, [field]: value }));
+    setAuthError('');
+    setAuthSuccess('');
+  }
+
+  // Diiwaangelinta macmiilka
+  async function registerCustomer(e) {
+    e.preventDefault();
+
+    if (authLoading) return;
+
+    const name = authForm.name.trim();
+    const phone = normalizePhone(authForm.phone);
+    const pin = authForm.pin.trim();
+    const confirmPin = authForm.confirmPin.trim();
+
+    if (name.length < 2) {
+      setAuthError('Fadlan geli magacaaga oo buuxa.');
+      return;
+    }
+
+    if (!/^63\d{7}$/.test(phone)) {
+      setAuthError('Telefoonka geli 9 lambar oo ka bilaabma 63.');
+      return;
+    }
+
+    if (!/^\d{4}$/.test(pin)) {
+      setAuthError('PIN-ku waa inuu ka koobnaadaa 4 lambar.');
+      return;
+    }
+
+    if (pin !== confirmPin) {
+      setAuthError('Labada PIN isma laha. Dib u hubi.');
+      return;
+    }
+
+    setAuthLoading(true);
+    setAuthError('');
+
+    try {
+      const { data, error: rpcError } = await supabase.rpc(
+        'register_customer_with_pin',
+        {
+          p_name: name,
+          p_phone: phone,
+          p_pin: pin
+        }
+      );
+
+      if (rpcError) throw rpcError;
+
+      const result = unwrapResult(data);
+
+      if (result?.success === false) {
+        throw new Error(result.message || 'Diiwaangelintu way fashilantay.');
+      }
+
+      // Gelitaan isla markiiba kadib diiwaangelinta
+      const { data: loginData, error: loginError } = await supabase.rpc(
+        'customer_login_with_pin',
+        {
+          p_phone: phone,
+          p_pin: pin
+        }
+      );
+
+      if (loginError) throw loginError;
+
+      const account = unwrapResult(loginData);
+
+      if (!account) {
+        throw new Error('Diiwaangelintu way dhacday, laakiin gelitaanku ma suurtagelin. Isku day inaad gasho.');
+      }
+
+      if (account.success === false) {
+        throw new Error(account.message || 'Gelitaanku wuu fashilmay.');
+      }
+
+      const loggedCustomer = {
+        id: account.id,
+        name: account.full_name || account.name || name,
+        phone: account.phone || phone
+      };
+
+      setCustomer(loggedCustomer);
+      setCustomerPin(pin);
+      localStorage.setItem('ducaysane_customer_name', loggedCustomer.name);
+      localStorage.setItem('ducaysane_customer_phone', loggedCustomer.phone);
+
+      setAuthSuccess('Diiwaangelintaadu way guulaysatay.');
+      setAuthForm({
+        name: '',
+        phone: '',
+        pin: '',
+        confirmPin: ''
+      });
+      setTrackingRequests([]);
+      setTrackingError('');
+    } catch (err) {
+      setAuthError(err.message || 'Diiwaangelintu way fashilantay.');
+    } finally {
+      setAuthLoading(false);
+    }
+  }
+
+  // Gelitaanka macmiilka
+  async function loginCustomer(e) {
+    e.preventDefault();
+
+    if (authLoading) return;
+
+    const phone = normalizePhone(authForm.phone);
+    const pin = authForm.pin.trim();
+
+    if (!/^63\d{7}$/.test(phone)) {
+      setAuthError('Telefoonka geli 9 lambar oo ka bilaabma 63.');
+      return;
+    }
+
+    if (!/^\d{4}$/.test(pin)) {
+      setAuthError('Geli PIN-kaaga 4-ta lambar ah.');
+      return;
+    }
+
+    setAuthLoading(true);
+    setAuthError('');
+
+    try {
+      const { data, error: rpcError } = await supabase.rpc(
+        'customer_login_with_pin',
+        {
+          p_phone: phone,
+          p_pin: pin
+        }
+      );
+
+      if (rpcError) throw rpcError;
+
+      const account = unwrapResult(data);
+
+      if (!account || account.success === false) {
+        throw new Error(
+          account?.message || 'Telefoonka ama PIN-ka waa khaldan yahay.'
+        );
+      }
+
+      const loggedCustomer = {
+        id: account.id,
+        name: account.full_name || account.name,
+        phone: account.phone || phone
+      };
+
+      if (!loggedCustomer.name) {
+        throw new Error('Xogta macmiilka si sax ah looma helin.');
+      }
+
+      setCustomer(loggedCustomer);
+      setCustomerPin(pin);
+
+      // PIN lama kaydinayo browser-ka
+      localStorage.setItem('ducaysane_customer_name', loggedCustomer.name);
+      localStorage.setItem('ducaysane_customer_phone', loggedCustomer.phone);
+
+      setAuthSuccess('Si guul leh ayaad u gashay.');
+      setAuthForm({
+        name: '',
+        phone: '',
+        pin: '',
+        confirmPin: ''
+      });
+
+      setTrackingRequests([]);
+      setTrackingError('');
+    } catch (err) {
+      setAuthError(err.message || 'Gelitaanku wuu fashilmay.');
+    } finally {
+      setAuthLoading(false);
+    }
+  }
+
+  function logoutCustomer() {
+    setCustomer(null);
+    setCustomerPin('');
+    setTrackingRequests([]);
+    setTrackingError('');
+
+    localStorage.removeItem('ducaysane_customer_name');
+    localStorage.removeItem('ducaysane_customer_phone');
+
+    setAuthForm({
+      name: '',
+      phone: '',
+      pin: '',
+      confirmPin: ''
+    });
+
+    setAuthSuccess('Waad ka baxday akoonkaaga.');
+  }
+
+  // Soo qaad codsiyada adigoo PIN isticmaalaya
+  async function loadMyRequests() {
+    if (!customer?.phone || !customerPin) return;
+
+    setTrackingLoading(true);
+    setTrackingError('');
+
+    try {
+      const { data, error: rpcError } = await supabase.rpc(
+        'get_customer_rental_requests_with_pin',
+        {
+          p_customer_phone: customer.phone,
+          p_pin: customerPin
+        }
+      );
+
+      if (rpcError) throw rpcError;
+
+      setTrackingRequests(data || []);
+
+      if (!data || data.length === 0) {
+        setTrackingError('Weli wax codsi ah lagama helin akoonkaaga.');
+      }
+    } catch (err) {
+      setTrackingError('Codsiyada lama soo qaadi karin: ' + err.message);
+    } finally {
+      setTrackingLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    if (!customer?.phone || !customerPin) return;
+
+    loadMyRequests();
+
+    const timer = setInterval(() => {
+      loadMyRequests();
+    }, 15000);
+
+    return () => clearInterval(timer);
+  }, [customer?.phone, customerPin]);
 
   function openBooking(car) {
     setSelected(car);
@@ -194,8 +448,6 @@ export default function App() {
     setAvailability(null);
 
     setForm({
-      name: '',
-      phone: '',
       pickup: hargeisaNowInput(10),
       returnAt: '',
       location: 'Hargeysa',
@@ -210,77 +462,13 @@ export default function App() {
     setError('');
   }
 
-  // Soo qaad codsiyada macmiilka
-  async function loadMyRequests(name, phone) {
-    if (!name?.trim() || !phone?.trim()) return;
-
-    if (!supabase) {
-      setTrackingError('Supabase lama xirin.');
-      return;
-    }
-
-    setTrackingLoading(true);
-    setTrackingError('');
-
-    try {
-      const { data, error: rpcError } = await supabase.rpc(
-        'get_customer_rental_requests',
-        {
-          p_customer_name: name.trim(),
-          p_customer_phone: phone.trim()
-        }
-      );
-
-      if (rpcError) throw rpcError;
-
-      setTrackingRequests(data || []);
-
-      if (!data || data.length === 0) {
-        setTrackingError(
-          'Weli wax codsi ah lagama helin xogtaada.'
-        );
-      }
-    } catch (err) {
-      setTrackingError(
-        'Codsiyada lama soo qaadi karin: ' + err.message
-      );
-    } finally {
-      setTrackingLoading(false);
-    }
-  }
-
-  // Soo celi xogta macmiilka marka app-ka la furo
-  useEffect(() => {
-    const savedName = localStorage.getItem(
-      'ducaysane_customer_name'
-    );
-
-    const savedPhone = localStorage.getItem(
-      'ducaysane_customer_phone'
-    );
-
-    if (!savedName || !savedPhone) return;
-
-    setTrackName(savedName);
-    setTrackPhone(savedPhone);
-
-    loadMyRequests(savedName, savedPhone);
-
-    const timer = setInterval(() => {
-      loadMyRequests(savedName, savedPhone);
-    }, 15000);
-
-    return () => clearInterval(timer);
-  }, []);
-
   function requestStatus(status) {
     const currentStatus = String(status || '').toLowerCase();
 
     if (currentStatus === 'approved') {
       return {
         title: 'Codsigaaga waa la aqbalay!',
-        message:
-          'Hambalyo! Maamulka Ducaysane Rental Car ayaa aqbalay codsigaaga. Fadlan kala xiriir xafiiska si aad u xaqiijiso faahfaahinta kirada.',
+        message: 'Hambalyo! Maamulka Ducaysane Rental Car ayaa aqbalay codsigaaga. Fadlan kala xiriir xafiiska si aad u xaqiijiso faahfaahinta kirada.',
         color: '#15803d',
         background: '#dcfce7'
       };
@@ -289,8 +477,7 @@ export default function App() {
     if (currentStatus === 'rejected') {
       return {
         title: 'Codsigaaga waa la diiday',
-        message:
-          'Waan ka xunnahay. Maamulka Ducaysane Rental Car ma aqbalin codsigaaga.',
+        message: 'Waan ka xunnahay. Maamulka Ducaysane Rental Car ma aqbalin codsigaaga.',
         color: '#b91c1c',
         background: '#fee2e2'
       };
@@ -299,8 +486,7 @@ export default function App() {
     if (currentStatus === 'cancelled') {
       return {
         title: 'Codsiga waa la baajiyey',
-        message:
-          'Adiga ayaa ka noqday codsigan. Codsigaagu hadda ma shaqaynayo.',
+        message: 'Codsigan hadda ma shaqaynayo.',
         color: '#64748b',
         background: '#f1f5f9'
       };
@@ -308,26 +494,23 @@ export default function App() {
 
     return {
       title: 'Codsigaagu weli wuu sugayaa',
-      message:
-        'Codsigaaga waa la helay. Weli wuxuu sugayaa go’aanka maamulka.',
+      message: 'Codsigaaga waa la helay. Weli wuxuu sugayaa go’aanka maamulka.',
       color: '#a16207',
       background: '#fef3c7'
     };
   }
 
-  // Macmiilka oo baajinaya codsi pending ah
+  // Baajinta codsiga: PIN ayaa server-ka laga hubinayaa
   async function cancelRequest(request) {
-    if (cancellingId || !request?.id) return;
+    if (cancellingId || !request?.id || !customer || !customerPin) return;
 
-    const status = String(request.status || '').toLowerCase();
-
-    if (status !== 'pending') {
-      alert('Codsigan lama baajin karo. Waxa la baajin karaa oo keliya codsiyada sugaya.');
+    if (String(request.status || '').toLowerCase() !== 'pending') {
+      alert('Waxa la baajin karaa oo keliya codsiyada sugaya.');
       return;
     }
 
     const confirmed = window.confirm(
-      'Ma hubtaa inaad ka noqonayso codsigan? Ficilkan lama soo celin karo.'
+      'Ma hubtaa inaad ka noqonayso codsigan?'
     );
 
     if (!confirmed) return;
@@ -336,24 +519,23 @@ export default function App() {
     setTrackingError('');
 
     try {
-      // Update-ku wuxuu aqbalayaa oo keliya codsi weli pending ah.
-      const { data, error: cancelError } = await supabase
-        .from('rental_requests')
-        .update({ status: 'cancelled' })
-        .eq('id', request.id)
-        .eq('status', 'pending')
-        .select('id, status')
-        .maybeSingle();
+      const { data, error: cancelError } = await supabase.rpc(
+        'cancel_customer_rental_request_with_pin',
+        {
+          p_request_id: request.id,
+          p_customer_phone: customer.phone,
+          p_pin: customerPin
+        }
+      );
 
       if (cancelError) throw cancelError;
 
-      if (!data) {
+      if (data === false || data === null) {
         throw new Error(
-          'Codsigan hadda ma aha pending. Waxaa laga yaabaa in maamulka hore u aqbalay ama u beddelay xaaladdiisa. Dib u hubi codsiyadaada.'
+          'Codsigan lama baajin karin. Waxaa laga yaabaa inuusan pending ahayn.'
         );
       }
 
-      // Cusboonaysii shaashadda isla markiiba
       setTrackingRequests(previous =>
         previous.map(item =>
           item.id === request.id
@@ -363,50 +545,26 @@ export default function App() {
       );
 
       alert('Codsigaaga si guul leh ayaa loo baajiyey.');
-
-      // Dib uga soo qaad xogta Supabase
-      await loadMyRequests(trackName, trackPhone);
-
+      await loadMyRequests();
     } catch (err) {
-      alert(
-        'Baajinta codsiga way fashilantay: ' + err.message
-      );
-
-      await loadMyRequests(trackName, trackPhone);
+      alert('Baajinta codsiga way fashilantay: ' + err.message);
+      await loadMyRequests();
     } finally {
       setCancellingId(null);
     }
   }
 
-  // Hubi baabuurka + dir codsiga Admin-ka
+  // Hubinta iyo dirista dalabka
   async function checkAvailability(e) {
     e.preventDefault();
 
-    if (checking) return;
+    if (checking || !selected) return;
 
     setError('');
     setAvailability(null);
 
-    if (!selected) return;
-
-    if (
-      !form.name.trim() ||
-      !form.phone.trim() ||
-      !form.pickup ||
-      !form.returnAt
-    ) {
-      setError(
-        'Fadlan buuxi magaca, telefoonka iyo waqtiga kirada.'
-      );
-      return;
-    }
-
-    const phone = form.phone.replace(/[\s-]/g, '');
-
-    if (!/^(\+252)?63\d{7}$/.test(phone)) {
-      setError(
-        'Telefoonka geli 9 lambar oo ka bilaabma 63, ama +252 ku dar.'
-      );
+    if (!customer || !customerPin) {
+      setError('Marka hore gal akoonkaaga ama is diiwaangeli.');
       return;
     }
 
@@ -414,7 +572,7 @@ export default function App() {
     const returnISO = toHargeisaISO(form.returnAt);
 
     if (!pickupISO || !returnISO) {
-      setError('Waqtiga aad gelisay sax ma aha.');
+      setError('Fadlan geli waqtiga qaadashada iyo soo celinta.');
       return;
     }
 
@@ -422,16 +580,12 @@ export default function App() {
     const end = new Date(returnISO);
 
     if (start <= new Date()) {
-      setError(
-        'Waqtiga qaadashadu waa inuu ka dambeeyaa waqtiga hadda.'
-      );
+      setError('Waqtiga qaadashadu waa inuu ka dambeeyaa waqtiga hadda.');
       return;
     }
 
     if (end <= start) {
-      setError(
-        'Waqtiga soo celintu waa inuu ka dambeeyaa waqtiga qaadashada.'
-      );
+      setError('Waqtiga soo celintu waa inuu ka dambeeyaa waqtiga qaadashada.');
       return;
     }
 
@@ -448,7 +602,7 @@ export default function App() {
     setChecking(true);
 
     try {
-      // 1. Hubi in baabuurku bannaan yahay
+      // Hubin hordhac ah
       const { data, error: rpcError } = await supabase.rpc(
         'check_car_availability',
         {
@@ -459,10 +613,7 @@ export default function App() {
       );
 
       if (rpcError) {
-        throw new Error(
-          'Hubinta baabuurka way fashilantay: ' +
-          rpcError.message
-        );
+        throw new Error('Hubinta baabuurka way fashilantay: ' + rpcError.message);
       }
 
       const result = Array.isArray(data) ? data[0] : data;
@@ -470,88 +621,53 @@ export default function App() {
       if (!result?.available) {
         setAvailability({
           available: false,
-          reason:
-            result?.reason ||
-            'Baabuurka muddadan lama heli karo.'
+          reason: result?.reason || 'Baabuurka muddadan lama heli karo.'
         });
         return;
       }
 
-      // 2. Diyaari codsiga macmiilka
-      const customerName = form.name.trim();
-      const customerPhone = phone.replace(/^\+252/, '');
+      // Dirista dalabka: PIN iyo helitaanka waxaa mar kale hubinaya server-ka
+      const { data: submitData, error: submitError } = await supabase.rpc(
+        'submit_customer_rental_request_with_pin',
+        {
+          p_car_id: selected.id,
+          p_customer_phone: customer.phone,
+          p_pin: customerPin,
+          p_pickup_at: pickupISO,
+          p_return_at: returnISO,
+          p_pickup_location: form.location.trim() || 'Hargeysa',
+          p_note: form.note.trim(),
+          p_duration_hours: Math.ceil(calculation.hours),
+          p_billable_days: calculation.days,
+          p_daily_rate: Number(carPrice(selected)),
+          p_total_amount: calculation.total
+        }
+      );
 
-      const requestData = {
-        car_id: selected.id,
-        customer_name: customerName,
-        customer_phone: customerPhone,
-        pickup_date: form.pickup.slice(0, 10),
-        return_date: form.returnAt.slice(0, 10),
-        pickup_at: pickupISO,
-        return_at: returnISO,
-        duration_hours: Math.ceil(calculation.hours),
-        billable_days: calculation.days,
-        daily_rate: Number(carPrice(selected)),
-        total_amount: calculation.total,
-        pickup_location: form.location.trim() || 'Hargeysa',
-        note: form.note.trim(),
-        status: 'pending',
-        payment_status: 'unpaid'
-      };
+      if (submitError) throw submitError;
 
-      // 3. U dir Supabase
-      const { error: insertError } = await supabase
-        .from('rental_requests')
-        .insert(requestData);
-
-      if (insertError) {
-        throw new Error(
-          'Dalabka lama dirin: ' + insertError.message
-        );
+      if (submitData === false || submitData === null) {
+        throw new Error('Dalabka lama xaqiijin. Fadlan mar kale isku day.');
       }
-
-      // 4. Kaydi xogta macmiilka
-      localStorage.setItem(
-        'ducaysane_customer_name',
-        customerName
-      );
-
-      localStorage.setItem(
-        'ducaysane_customer_phone',
-        customerPhone
-      );
-
-      setTrackName(customerName);
-      setTrackPhone(customerPhone);
-      setTrackingRequests([]);
-      setTrackingError('');
 
       setSuccess(
         'Dalabkaaga si guul leh ayaa loo diray! Maamulka Ducaysane ayaa kula soo xiriiri doona.'
       );
 
       setSelected(null);
-
       setForm({
-        name: '',
-        phone: '',
         pickup: '',
         returnAt: '',
         location: 'Hargeysa',
         note: ''
       });
 
-      await loadMyRequests(customerName, customerPhone);
+      await loadMyRequests();
 
-      window.scrollTo({
-        top: 0,
-        behavior: 'smooth'
-      });
-
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       setError(
-        err.message ||
-        'Cilad ayaa dhacday. Fadlan mar kale isku day.'
+        err.message || 'Cilad ayaa dhacday. Fadlan mar kale isku day.'
       );
     } finally {
       setChecking(false);
@@ -560,7 +676,6 @@ export default function App() {
 
   return (
     <div className="app-shell">
-
       <header className="topbar">
         <div className="brand-mark">
           <CarFront size={25} />
@@ -577,7 +692,6 @@ export default function App() {
       </header>
 
       <main>
-
         <section className="hero">
           <div className="hero-copy">
             <small>KIRADA BAABUURTA</small>
@@ -605,8 +719,7 @@ export default function App() {
           <div className="notice error">{error}</div>
         )}
 
-        {/* LA SOCO CODSIGAYGA */}
-
+        {/* AKOONKA MACMIILKA */}
         <section
           id="my-requests"
           style={{
@@ -617,88 +730,109 @@ export default function App() {
             borderRadius: 14
           }}
         >
-          <div style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            gap: 10,
-            marginBottom: 15
-          }}>
-            <div>
-              <h2 style={{
-                margin: 0,
-                color: '#142b42',
-                fontSize: 20
-              }}>
-                Codsiyadayda
-              </h2>
+          <div style={{ marginBottom: 15 }}>
+            <h2 style={{
+              margin: 0,
+              color: '#142b42',
+              fontSize: 20
+            }}>
+              {customer ? 'Akoonkayga' : 'Diiwaangelin / Gelitaan'}
+            </h2>
 
-              <p style={{
-                color: '#64748b',
-                fontSize: 13,
-                marginBottom: 0
-              }}>
-                Xaaladda codsiyadaada si toos ah ula soco.
-              </p>
-            </div>
-
-            {trackName && trackPhone && (
-              <button
-                type="button"
-                onClick={() =>
-                  loadMyRequests(trackName, trackPhone)
-                }
-                disabled={trackingLoading}
-                style={{
-                  padding: '9px 12px',
-                  border: 0,
-                  borderRadius: 8,
-                  background: '#142b42',
-                  color: '#fff',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap'
-                }}
-              >
-                {trackingLoading ? 'Sug...' : 'Dib u hubi'}
-              </button>
-            )}
+            <p style={{
+              color: '#64748b',
+              fontSize: 13,
+              marginBottom: 0
+            }}>
+              Telefoonkaaga iyo PIN-kaaga ayaa lagu ilaalinayaa codsiyadaada.
+            </p>
           </div>
 
-          {!trackName || !trackPhone ? (
-            <div style={{
-              padding: 16,
-              borderRadius: 10,
-              background: '#f1f5f9',
-              color: '#475569',
-              fontSize: 14,
-              lineHeight: 1.7
-            }}>
-              <ShieldCheck size={23} color="#167b78" />
-
-              <p style={{ marginBottom: 0 }}>
-                Halkan waxaa si toos ah uga muuqan doona
-                codsiyadaada marka aad baabuur dalbato.
-                Uma baahnid inaad mar kale geliso magacaaga
-                iyo telefoonkaaga.
-              </p>
-            </div>
-          ) : (
+          {customer ? (
             <>
-              {trackingLoading && trackingRequests.length === 0 && (
-                <p style={{
-                  color: '#64748b',
+              <div style={{
+                padding: 14,
+                background: '#f0fdfa',
+                border: '1px solid #99f6e4',
+                borderRadius: 10
+              }}>
+                <div style={{ display: 'flex', gap: 9, alignItems: 'center' }}>
+                  <User color="#167b78" size={20} />
+                  <strong>{customer.name}</strong>
+                </div>
+
+                <div style={{
+                  marginTop: 7,
+                  color: '#475569',
                   fontSize: 14
                 }}>
-                  <Clock size={16} /> Codsiyadaada waa la soo qaadayaa...
+                  <Phone size={15} /> {customer.phone}
+                </div>
+
+                <p style={{
+                  margin: '9px 0 0',
+                  color: '#64748b',
+                  fontSize: 12
+                }}>
+                  Telefoonkan ayaa ku xiran akoonkaaga, mana beddeli kartid.
+                </p>
+              </div>
+
+              <div style={{
+                display: 'flex',
+                gap: 8,
+                marginTop: 12,
+                flexWrap: 'wrap'
+              }}>
+                <button
+                  type="button"
+                  onClick={loadMyRequests}
+                  disabled={trackingLoading}
+                  style={{
+                    padding: '10px 13px',
+                    border: 0,
+                    borderRadius: 8,
+                    background: '#142b42',
+                    color: '#fff',
+                    fontWeight: 700
+                  }}
+                >
+                  {trackingLoading ? 'Sug...' : 'Dib u hubi codsiyada'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={logoutCustomer}
+                  style={{
+                    padding: '10px 13px',
+                    border: '1px solid #cbd5e1',
+                    borderRadius: 8,
+                    background: '#fff',
+                    color: '#b91c1c',
+                    fontWeight: 700
+                  }}
+                >
+                  <LogOut size={15} /> Ka bax
+                </button>
+              </div>
+
+              <h3 style={{
+                marginTop: 22,
+                color: '#142b42',
+                fontSize: 17
+              }}>
+                Codsiyadayda
+              </h3>
+
+              {trackingLoading && trackingRequests.length === 0 && (
+                <p style={{ color: '#64748b', fontSize: 14 }}>
+                  Codsiyadaada waa la soo qaadayaa...
                 </p>
               )}
 
               {trackingError && (
                 <p style={{
-                  color: trackingRequests.length
-                    ? '#64748b'
-                    : '#b91c1c',
+                  color: trackingRequests.length ? '#64748b' : '#b91c1c',
                   fontSize: 14,
                   lineHeight: 1.6
                 }}>
@@ -708,14 +842,8 @@ export default function App() {
 
               {trackingRequests.map(request => {
                 const info = requestStatus(request.status);
-                const car = cars.find(
-                  c => c.id === request.car_id
-                );
-
-                const status = String(
-                  request.status || ''
-                ).toLowerCase();
-
+                const car = cars.find(c => c.id === request.car_id);
+                const status = String(request.status || '').toLowerCase();
                 const approved = status === 'approved';
                 const pending = status === 'pending';
                 const cancelled = status === 'cancelled';
@@ -747,7 +875,6 @@ export default function App() {
                       ) : (
                         <Clock size={21} />
                       )}
-
                       {info.title}
                     </div>
 
@@ -766,9 +893,7 @@ export default function App() {
                     }}>
                       <p>
                         <strong>Baabuurka:</strong>{' '}
-                        {car
-                          ? carName(car)
-                          : 'Toyota Mark II'}
+                        {car ? carName(car) : 'Toyota Mark II'}
                       </p>
 
                       <p>
@@ -803,8 +928,6 @@ export default function App() {
                       )}
                     </div>
 
-                    {/* BAJINTA: PENDING KELIYA */}
-
                     {pending && (
                       <button
                         type="button"
@@ -825,10 +948,7 @@ export default function App() {
                             : '#b91c1c',
                           color: '#fff',
                           fontWeight: 800,
-                          fontSize: 14,
-                          cursor: cancellingId === request.id
-                            ? 'not-allowed'
-                            : 'pointer'
+                          fontSize: 14
                         }}
                       >
                         <XCircle size={19} />
@@ -837,8 +957,6 @@ export default function App() {
                           : 'Ka Noqo Codsiga'}
                       </button>
                     )}
-
-                    {/* APPROVED: MA JIRO BADHAN BAJIN */}
 
                     {approved && (
                       <a
@@ -873,33 +991,172 @@ export default function App() {
                         fontSize: 13,
                         fontWeight: 700
                       }}>
-                        Codsigan waa la baajiyey. Dib loogama noqon karo.
-                      </div>
-                    )}
-
-                    {!cancelled && (
-                      <div style={{
-                        marginTop: 10,
-                        padding: 10,
-                        borderRadius: 8,
-                        background: '#ffffffa8',
-                        color: info.color,
-                        fontSize: 12,
-                        fontWeight: 600
-                      }}>
-                        Xaaladdan si otomaatig ah ayaa loo
-                        cusboonaysiinayaa.
+                        Codsigan waa la baajiyey.
                       </div>
                     )}
                   </div>
                 );
               })}
             </>
+          ) : (
+            <>
+              <div style={{
+                display: 'flex',
+                gap: 8,
+                marginBottom: 16
+              }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('login');
+                    setAuthError('');
+                    setAuthSuccess('');
+                  }}
+                  style={{
+                    flex: 1,
+                    padding: 11,
+                    border: 0,
+                    borderRadius: 8,
+                    background: authMode === 'login' ? '#142b42' : '#e2e8f0',
+                    color: authMode === 'login' ? '#fff' : '#334155',
+                    fontWeight: 700
+                  }}
+                >
+                  Gelitaan
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMode('register');
+                    setAuthError('');
+                    setAuthSuccess('');
+                  }}
+                  style={{
+                    flex: 1,
+                    padding: 11,
+                    border: 0,
+                    borderRadius: 8,
+                    background: authMode === 'register' ? '#142b42' : '#e2e8f0',
+                    color: authMode === 'register' ? '#fff' : '#334155',
+                    fontWeight: 700
+                  }}
+                >
+                  Isdiiwaangeli
+                </button>
+              </div>
+
+              <form onSubmit={authMode === 'register' ? registerCustomer : loginCustomer}>
+                {authMode === 'register' && (
+                  <label style={fieldStyle}>
+                    <User size={16} /> Magaca oo buuxa
+                    <input
+                      required
+                      value={authForm.name}
+                      onChange={e => updateAuth('name', e.target.value)}
+                      placeholder="Magacaaga"
+                      autoComplete="name"
+                    />
+                  </label>
+                )}
+
+                <label style={fieldStyle}>
+                  <Phone size={16} /> Telefoonka
+                  <input
+                    required
+                    type="tel"
+                    value={authForm.phone}
+                    onChange={e => updateAuth('phone', e.target.value)}
+                    placeholder="634266292"
+                    autoComplete="tel"
+                  />
+                </label>
+
+                <label style={fieldStyle}>
+                  <Lock size={16} /> PIN-ka 4-ta lambar ah
+                  <input
+                    required
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={4}
+                    pattern="[0-9]{4}"
+                    value={authForm.pin}
+                    onChange={e => updateAuth('pin', e.target.value.replace(/\D/g, '').slice(0, 4))}
+                    placeholder="••••"
+                    autoComplete={authMode === 'register' ? 'new-password' : 'current-password'}
+                  />
+                </label>
+
+                {authMode === 'register' && (
+                  <label style={fieldStyle}>
+                    <Lock size={16} /> Xaqiiji PIN-ka
+                    <input
+                      required
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={4}
+                      pattern="[0-9]{4}"
+                      value={authForm.confirmPin}
+                      onChange={e => updateAuth('confirmPin', e.target.value.replace(/\D/g, '').slice(0, 4))}
+                      placeholder="Ku celi PIN-ka"
+                      autoComplete="new-password"
+                    />
+                  </label>
+                )}
+
+                {authError && (
+                  <div className="notice error" style={{ marginTop: 12 }}>
+                    {authError}
+                  </div>
+                )}
+
+                {authSuccess && (
+                  <div className="notice success" style={{ marginTop: 12 }}>
+                    {authSuccess}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={authLoading}
+                  style={{
+                    width: '100%',
+                    marginTop: 15,
+                    padding: 14,
+                    border: 0,
+                    borderRadius: 9,
+                    background: '#167b78',
+                    color: '#fff',
+                    fontWeight: 800,
+                    fontSize: 15
+                  }}
+                >
+                  {authLoading
+                    ? 'Fadlan sug...'
+                    : authMode === 'register'
+                      ? 'Samee Akoon'
+                      : 'Gal Akoonkayga'}
+                </button>
+              </form>
+
+              <div style={{
+                marginTop: 14,
+                padding: 12,
+                background: '#f1f5f9',
+                borderRadius: 9,
+                color: '#475569',
+                fontSize: 12,
+                lineHeight: 1.6
+              }}>
+                <ShieldCheck size={19} color="#167b78" />
+                PIN-kaaga si ammaan ah ayaa loo hubinayaa. Ha la wadaagin qof kale.
+                Telefoonka aad diiwaangeliso lama beddeli karo.
+              </div>
+            </>
           )}
         </section>
 
         {/* BAABUURTA */}
-
         <section id="cars" className="section">
           <div className="section-heading">
             <div>
@@ -907,14 +1164,11 @@ export default function App() {
               <h2>Baabuurta la heli karo</h2>
             </div>
 
-            <span className="count">
-              {visibleCars.length}
-            </span>
+            <span className="count">{visibleCars.length}</span>
           </div>
 
           <label className="search">
             <Search size={18} />
-
             <input
               value={search}
               onChange={e => setSearch(e.target.value)}
@@ -923,9 +1177,7 @@ export default function App() {
           </label>
 
           {loading ? (
-            <div className="loading">
-              Baabuurta waa la soo rarayaa...
-            </div>
+            <div className="loading">Baabuurta waa la soo rarayaa...</div>
           ) : visibleCars.length === 0 ? (
             <div className="empty">
               Baabuur lama helin. Fadlan mar dambe isku day.
@@ -936,17 +1188,12 @@ export default function App() {
                 <article className="car-card" key={car.id}>
                   <div className="car-photo">
                     {carImage(car) ? (
-                      <img
-                        src={carImage(car)}
-                        alt={carName(car)}
-                      />
+                      <img src={carImage(car)} alt={carName(car)} />
                     ) : (
                       <CarFront size={70} />
                     )}
 
-                    <span className="available">
-                      La heli karo
-                    </span>
+                    <span className="available">La heli karo</span>
                   </div>
 
                   <div className="car-info">
@@ -965,7 +1212,18 @@ export default function App() {
                       <small> / maalintii</small>
                     </div>
 
-                    <button onClick={() => openBooking(car)}>
+                    <button
+                      onClick={() => {
+                        if (!customer) {
+                          document.getElementById('my-requests')?.scrollIntoView({
+                            behavior: 'smooth'
+                          });
+                          setAuthError('Marka hore gal akoonkaaga ama is diiwaangeli.');
+                          return;
+                        }
+                        openBooking(car);
+                      }}
+                    >
                       Dalbo baabuurka <ArrowLeft size={17} />
                     </button>
                   </div>
@@ -977,25 +1235,18 @@ export default function App() {
 
         <section className="trust">
           <ShieldCheck />
-
           <div>
             <strong>Dalab ammaan ah</strong>
             <p>
-              Helitaanka baabuurka waa la hubinayaa ka hor
-              inta codsiga la dirin.
+              PIN-ka macmiilka iyo helitaanka baabuurka waxaa hubinaya Supabase.
             </p>
           </div>
         </section>
-
       </main>
 
       {/* BOOKING MODAL */}
-
       {selected && (
-        <div
-          className="modal-backdrop"
-          onClick={closeBooking}
-        >
+        <div className="modal-backdrop" onClick={closeBooking}>
           <div
             className="booking-modal"
             onClick={e => e.stopPropagation()}
@@ -1010,7 +1261,6 @@ export default function App() {
             </button>
 
             <small>DALAB KIRADA</small>
-
             <h2>{carName(selected)}</h2>
 
             <div className="modal-price">
@@ -1018,85 +1268,61 @@ export default function App() {
               <span> / maalintii</span>
             </div>
 
+            <div style={{
+              padding: 12,
+              background: '#f0fdfa',
+              borderRadius: 9,
+              marginBottom: 15,
+              color: '#142b42',
+              fontSize: 14
+            }}>
+              <strong>{customer?.name}</strong>
+              <br />
+              <Phone size={14} /> {customer?.phone}
+              <br />
+              <small>Dalabkan wuxuu ku xiran yahay akoonkaaga.</small>
+            </div>
+
             <form onSubmit={checkAvailability}>
-              <label>
-                Magacaaga
-
-                <input
-                  required
-                  value={form.name}
-                  onChange={e =>
-                    updateForm('name', e.target.value)
-                  }
-                  placeholder="Magaca oo buuxa"
-                />
-              </label>
-
-              <label>
-                Telefoonka
-
-                <input
-                  required
-                  type="tel"
-                  value={form.phone}
-                  onChange={e =>
-                    updateForm('phone', e.target.value)
-                  }
-                  placeholder="634266292 ama +252634266292"
-                />
-              </label>
-
               <label>
                 <Clock size={15} />
                 Waqtiga qaadashada (Hargeysa)
-
                 <input
                   required
                   type="datetime-local"
                   min={hargeisaNowInput(0)}
                   value={form.pickup}
-                  onChange={e =>
-                    updateForm('pickup', e.target.value)
-                  }
+                  onChange={e => updateForm('pickup', e.target.value)}
                 />
               </label>
 
               <label>
                 <CalendarDays size={15} />
                 Waqtiga soo celinta (Hargeysa)
-
                 <input
                   required
                   type="datetime-local"
                   min={form.pickup || hargeisaNowInput(0)}
                   value={form.returnAt}
-                  onChange={e =>
-                    updateForm('returnAt', e.target.value)
-                  }
+                  onChange={e => updateForm('returnAt', e.target.value)}
                 />
               </label>
 
               <label>
                 <MapPin size={15} />
                 Goobta baabuurka lagu keenayo
-
                 <input
                   value={form.location}
-                  onChange={e =>
-                    updateForm('location', e.target.value)
-                  }
+                  onChange={e => updateForm('location', e.target.value)}
                   placeholder="Hargeysa"
                 />
               </label>
 
               <label>
                 Faahfaahin dheeraad ah
-
                 <textarea
                   value={form.note}
-                  onChange={e =>
-                    updateForm('note', e.target.value)
-                  }
+                  onChange={e => updateForm('note', e.target.value)}
                   placeholder="Wax kale oo aad rabto inaad sheegto..."
                 />
               </label>
@@ -1107,66 +1333,46 @@ export default function App() {
 
                   <p>
                     Muddada dhabta ah:{' '}
-                    <strong>
-                      {calculation.hours.toFixed(2)} saac
-                    </strong>
+                    <strong>{calculation.hours.toFixed(2)} saac</strong>
                   </p>
 
                   <p>
                     Maalmaha lacagta:{' '}
-                    <strong>
-                      {calculation.days} maalmood
-                    </strong>
+                    <strong>{calculation.days} maalmood</strong>
                   </p>
 
                   <p>
                     Qiimaha maalintii:{' '}
-                    <strong>
-                      {money(carPrice(selected))}
-                    </strong>
+                    <strong>{money(carPrice(selected))}</strong>
                   </p>
 
                   <p className="total-price">
                     Wadarta:{' '}
-                    <strong>
-                      {money(calculation.total)}
-                    </strong>
+                    <strong>{money(calculation.total)}</strong>
                   </p>
 
                   <small>
-                    24 saac kasta waa hal maalin. Saacad
-                    dheeraad ahi waxay noqonaysaa maalin kale.
+                    24 saac kasta waa hal maalin. Saacad dheeraad ahi waxay noqonaysaa maalin kale.
                   </small>
                 </div>
               )}
 
               <details className="rental-terms">
                 <summary>Akhriso shuruudaha kirada (ikhtiyaari)</summary>
-
                 <ul>
-                  <li>
-                    24 saac kasta waxaa loo xisaabinayaa hal maalin.
-                  </li>
-                  <li>
-                    Baabuurka waa in lagu soo celiyaa waqtiga lagu heshiiyey.
-                  </li>
-                  <li>
-                    Macmiilku waa inuu ilaaliyaa baabuurka.
-                  </li>
-                  <li>
-                    Dalabka waxaa ansixinaya maamulka Ducaysane.
-                  </li>
-                  <li>
-                    Lacag-bixinta waxaa lagu xaqiijinayaa nidaamka rasmiga ah.
-                  </li>
+                  <li>24 saac kasta waxaa loo xisaabinayaa hal maalin.</li>
+                  <li>Baabuurka waa in lagu soo celiyaa waqtiga lagu heshiiyey.</li>
+                  <li>Macmiilku waa inuu ilaaliyaa baabuurka.</li>
+                  <li>Dalabka waxaa ansixinaya maamulka Ducaysane.</li>
+                  <li>Lacag-bixinta waxaa lagu xaqiijinayaa nidaamka rasmiga ah.</li>
                 </ul>
               </details>
 
-              <button
-                className="submit"
-                type="submit"
-                disabled={checking}
-              >
+              {error && (
+                <div className="notice error">{error}</div>
+              )}
+
+              <button className="submit" type="submit" disabled={checking}>
                 {checking
                   ? 'Fadlan sug, codsiga waa la dirayaa...'
                   : 'Hubi & Dir Dalabka'}
@@ -1174,8 +1380,7 @@ export default function App() {
 
               {checking && (
                 <p className="privacy">
-                  Baabuurka ayaa la hubinayaa, kadibna
-                  codsigaaga ayaa la dirayaa.
+                  Baabuurka iyo PIN-ka ayaa la hubinayaa.
                 </p>
               )}
 
@@ -1188,24 +1393,22 @@ export default function App() {
             </form>
 
             <p className="privacy">
-              Waqtiga kirada waxaa lagu xisaabinayaa
-              waqtiga Hargeysa (UTC+3).
+              Waqtiga kirada waxaa lagu xisaabinayaa waqtiga Hargeysa (UTC+3).
             </p>
           </div>
         </div>
       )}
 
       {/* BOTTOM NAVIGATION */}
-
       <nav className="bottom-nav">
         <a href="#cars">
           <CarFront />
           <span>Baabuurta</span>
         </a>
 
-        <a href="#cars">
+        <a href="#my-requests">
           <CalendarDays />
-          <span>Dalbo</span>
+          <span>Codsiyadayda</span>
         </a>
 
         <a href={`tel:${OFFICE_PHONE}`}>
@@ -1217,7 +1420,16 @@ export default function App() {
       <footer>
         © {new Date().getFullYear()} Ducaysane Rental Car
       </footer>
-
     </div>
   );
 }
+
+const fieldStyle = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 7,
+  marginBottom: 13,
+  color: '#334155',
+  fontSize: 14,
+  fontWeight: 700
+};
