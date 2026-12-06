@@ -162,6 +162,7 @@ export default function App() {
   const visibleCars = useMemo(() => {
     return cars.filter(car => {
       const status = carStatus(car);
+
       const available = [
         'available',
         'active',
@@ -293,8 +294,10 @@ export default function App() {
         pin: '',
         confirmPin: ''
       });
+
       setTrackingRequests([]);
       setTrackingError('');
+      setSidebarOpen(false);
     } catch (err) {
       setAuthError(err.message || 'Diiwaangelintu way fashilantay.');
     } finally {
@@ -365,6 +368,7 @@ export default function App() {
 
       setTrackingRequests([]);
       setTrackingError('');
+      setSidebarOpen(false);
     } catch (err) {
       setAuthError(err.message || 'Gelitaanku wuu fashilmay.');
     } finally {
@@ -385,7 +389,10 @@ export default function App() {
       confirmPin: ''
     });
 
+    setAuthMode('login');
+    setAuthError('');
     setAuthSuccess('Waad ka baxday akoonkaaga.');
+    setSidebarOpen(true);
   }
 
   async function loadMyRequests() {
@@ -665,7 +672,7 @@ export default function App() {
         .side-overlay {
           position: fixed;
           inset: 0;
-          background: rgba(15,23,42,.55);
+          background: rgba(15,23,42,.58);
           z-index: 9998;
         }
 
@@ -674,12 +681,12 @@ export default function App() {
           top: 0;
           left: 0;
           bottom: 0;
-          width: 285px;
-          max-width: 85vw;
-          background: #142b42;
-          color: white;
+          width: 340px;
+          max-width: 88vw;
+          background: #fff;
+          color: #142b42;
           z-index: 9999;
-          padding: 22px 16px;
+          padding: 20px 17px;
           box-sizing: border-box;
           transform: translateX(-105%);
           transition: transform .25s ease;
@@ -695,14 +702,15 @@ export default function App() {
           display: flex;
           align-items: center;
           gap: 12px;
-          padding: 12px 8px 25px;
-          border-bottom: 1px solid rgba(255,255,255,.12);
+          padding: 13px 8px 23px;
+          border-bottom: 1px solid #e2e8f0;
         }
 
         .side-brand-icon {
           width: 46px;
           height: 46px;
           background: #167b78;
+          color: white;
           border-radius: 13px;
           display: flex;
           align-items: center;
@@ -715,7 +723,7 @@ export default function App() {
         }
 
         .side-brand small {
-          color: #a7c4d4;
+          color: #167b78;
           font-size: 11px;
           letter-spacing: 1.5px;
         }
@@ -723,19 +731,20 @@ export default function App() {
         .side-close {
           margin-left: auto;
           border: 0;
-          background: rgba(255,255,255,.1);
-          color: white;
-          width: 34px;
-          height: 34px;
-          border-radius: 9px;
+          background: #f1f5f9;
+          color: #142b42;
+          width: 36px;
+          height: 36px;
+          border-radius: 10px;
           display: flex;
           align-items: center;
           justify-content: center;
+          cursor: pointer;
         }
 
         .side-label {
-          margin: 25px 10px 10px;
-          color: #91b1c4;
+          margin: 23px 10px 10px;
+          color: #64748b;
           font-size: 11px;
           font-weight: 800;
           letter-spacing: 1px;
@@ -751,7 +760,7 @@ export default function App() {
           border: 0;
           border-radius: 10px;
           background: transparent;
-          color: #e5eef5;
+          color: #334155;
           text-align: left;
           font-size: 14px;
           font-weight: 700;
@@ -760,15 +769,15 @@ export default function App() {
 
         .side-link:hover,
         .side-link.active {
-          background: #167b78;
-          color: white;
+          background: #e6f5f3;
+          color: #167b78;
         }
 
         .side-footer {
-          margin-top: 35px;
+          margin-top: 25px;
           padding: 15px 10px;
-          border-top: 1px solid rgba(255,255,255,.12);
-          color: #a7c4d4;
+          border-top: 1px solid #e2e8f0;
+          color: #64748b;
           font-size: 12px;
           line-height: 1.7;
         }
@@ -797,13 +806,61 @@ export default function App() {
           flex: 1;
         }
 
-        .account-card {
-          scroll-margin-top: 25px;
-        }
-
+        .account-card,
         #cars,
         #my-requests {
           scroll-margin-top: 20px;
+        }
+
+        .sidebar-auth {
+          margin-top: 20px;
+          padding: 15px 12px;
+          border-radius: 13px;
+          background: #f8fafc;
+          border: 1px solid #e2e8f0;
+        }
+
+        .sidebar-auth input {
+          width: 100%;
+          box-sizing: border-box;
+          padding: 12px;
+          border: 1px solid #cbd5e1;
+          border-radius: 8px;
+          font-size: 15px;
+          outline-color: #167b78;
+        }
+
+        .sidebar-auth button {
+          cursor: pointer;
+        }
+
+        .sidebar-auth-label {
+          display: flex;
+          flex-direction: column;
+          gap: 7px;
+          margin-bottom: 13px;
+          color: #334155;
+          font-size: 13px;
+          font-weight: 700;
+        }
+
+        .side-profile {
+          margin-top: 20px;
+          padding: 15px;
+          border-radius: 12px;
+          background: #e6f5f3;
+          color: #142b42;
+        }
+
+        .side-profile button {
+          width: 100%;
+          padding: 12px;
+          margin-top: 12px;
+          border: 0;
+          border-radius: 9px;
+          background: #142b42;
+          color: white;
+          font-weight: 800;
         }
       `}</style>
 
@@ -839,7 +896,7 @@ export default function App() {
         <div className="side-label">MENU-GA</div>
 
         <button
-          className="side-link active"
+          className="side-link"
           onClick={() => goToSection('cars')}
         >
           <CarFront size={20} />
@@ -848,7 +905,11 @@ export default function App() {
 
         <button
           className="side-link"
-          onClick={() => goToSection('account')}
+          onClick={() => {
+            setSidebarOpen(true);
+            setAuthError('');
+            setAuthSuccess('');
+          }}
         >
           <User size={20} />
           Akoonkayga
@@ -873,8 +934,241 @@ export default function App() {
           Nala xiriir
         </button>
 
+        {/* ACCOUNT LOGIN / REGISTER IN SIDEBAR ONLY */}
+        <div className="side-label">
+          {customer ? 'AKOONKAAGA' : 'GELITAAN / DIWAANGELIN'}
+        </div>
+
+        {customer ? (
+          <div className="side-profile">
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 9,
+              fontWeight: 800
+            }}>
+              <User size={20} color="#167b78" />
+              {customer.name}
+            </div>
+
+            <div style={{
+              marginTop: 8,
+              color: '#475569',
+              fontSize: 14
+            }}>
+              <Phone size={15} /> {customer.phone}
+            </div>
+
+            <p style={{
+              margin: '10px 0 0',
+              color: '#64748b',
+              fontSize: 12
+            }}>
+              Telefoonka akoonkaaga lama beddeli karo.
+            </p>
+
+            <button onClick={() => {
+              setSidebarOpen(false);
+              goToSection('my-requests');
+            }}>
+              <CalendarDays size={16} /> Codsiyadayda eeg
+            </button>
+
+            <button
+              onClick={logoutCustomer}
+              style={{
+                background: '#b91c1c',
+                display: 'flex',
+                justifyContent: 'center',
+                alignItems: 'center',
+                gap: 8
+              }}
+            >
+              <LogOut size={17} /> Ka bax akoonka
+            </button>
+          </div>
+        ) : (
+          <div className="sidebar-auth">
+            <h3 style={{
+              margin: '0 0 8px',
+              color: '#142b42',
+              fontSize: 17
+            }}>
+              {authMode === 'login' ? 'Gal akoonkaaga' : 'Samee akoon cusub'}
+            </h3>
+
+            <p style={{
+              margin: '0 0 15px',
+              color: '#64748b',
+              fontSize: 12,
+              lineHeight: 1.6
+            }}>
+              Telefoonkaaga iyo PIN-kaaga ayaa lagu ilaalinayaa codsiyadaada.
+            </p>
+
+            <div style={{
+              display: 'flex',
+              gap: 7,
+              marginBottom: 15
+            }}>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('login');
+                  setAuthError('');
+                  setAuthSuccess('');
+                }}
+                style={{
+                  flex: 1,
+                  padding: 10,
+                  border: 0,
+                  borderRadius: 8,
+                  background: authMode === 'login' ? '#142b42' : '#e2e8f0',
+                  color: authMode === 'login' ? '#fff' : '#334155',
+                  fontWeight: 700
+                }}
+              >
+                Gelitaan
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthMode('register');
+                  setAuthError('');
+                  setAuthSuccess('');
+                }}
+                style={{
+                  flex: 1,
+                  padding: 10,
+                  border: 0,
+                  borderRadius: 8,
+                  background: authMode === 'register' ? '#142b42' : '#e2e8f0',
+                  color: authMode === 'register' ? '#fff' : '#334155',
+                  fontWeight: 700
+                }}
+              >
+                Isdiiwaangeli
+              </button>
+            </div>
+
+            <form onSubmit={authMode === 'register' ? registerCustomer : loginCustomer}>
+              {authMode === 'register' && (
+                <label className="sidebar-auth-label">
+                  <User size={16} /> Magaca oo buuxa
+                  <input
+                    required
+                    value={authForm.name}
+                    onChange={e => updateAuth('name', e.target.value)}
+                    placeholder="Magacaaga"
+                    autoComplete="name"
+                  />
+                </label>
+              )}
+
+              <label className="sidebar-auth-label">
+                <Phone size={16} /> Telefoonka
+                <input
+                  required
+                  type="tel"
+                  value={authForm.phone}
+                  onChange={e => updateAuth('phone', e.target.value)}
+                  placeholder="634266292"
+                  autoComplete="tel"
+                />
+              </label>
+
+              <label className="sidebar-auth-label">
+                <Lock size={16} /> PIN-ka 4-ta lambar ah
+                <input
+                  required
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={4}
+                  pattern="[0-9]{4}"
+                  value={authForm.pin}
+                  onChange={e => updateAuth(
+                    'pin',
+                    e.target.value.replace(/\D/g, '').slice(0, 4)
+                  )}
+                  placeholder="••••"
+                  autoComplete={authMode === 'register' ? 'new-password' : 'current-password'}
+                />
+              </label>
+
+              {authMode === 'register' && (
+                <label className="sidebar-auth-label">
+                  <Lock size={16} /> Xaqiiji PIN-ka
+                  <input
+                    required
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={4}
+                    pattern="[0-9]{4}"
+                    value={authForm.confirmPin}
+                    onChange={e => updateAuth(
+                      'confirmPin',
+                      e.target.value.replace(/\D/g, '').slice(0, 4)
+                    )}
+                    placeholder="Ku celi PIN-ka"
+                    autoComplete="new-password"
+                  />
+                </label>
+              )}
+
+              {authError && (
+                <div className="notice error" style={{ marginTop: 12 }}>
+                  {authError}
+                </div>
+              )}
+
+              {authSuccess && (
+                <div className="notice success" style={{ marginTop: 12 }}>
+                  {authSuccess}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={authLoading}
+                style={{
+                  width: '100%',
+                  marginTop: 8,
+                  padding: 13,
+                  border: 0,
+                  borderRadius: 9,
+                  background: '#167b78',
+                  color: '#fff',
+                  fontWeight: 800,
+                  fontSize: 14
+                }}
+              >
+                {authLoading
+                  ? 'Fadlan sug...'
+                  : authMode === 'register'
+                    ? 'Samee Akoon'
+                    : 'Gal Akoonkayga'}
+              </button>
+            </form>
+
+            <div style={{
+              marginTop: 13,
+              padding: 11,
+              background: '#f1f5f9',
+              borderRadius: 9,
+              color: '#475569',
+              fontSize: 11,
+              lineHeight: 1.6
+            }}>
+              <ShieldCheck size={18} color="#167b78" />
+              <br />
+              PIN-kaaga ha la wadaagin qof kale. Telefoonka aad diiwaangeliso lama beddeli karo.
+            </div>
+          </div>
+        )}
+
         <div className="side-footer">
-          <ShieldCheck size={18} color="#36c4ad" />
+          <ShieldCheck size={18} color="#167b78" />
           <br />
           Kirada baabuurta si fudud oo ammaan ah.
           <br />
@@ -882,7 +1176,7 @@ export default function App() {
         </div>
       </aside>
 
-      {/* HEADER */}
+      {/* HEADER - LOGIN / NAME / PIN KUMA JIRAAN */}
       <header className="topbar">
         <button
           className="menu-button"
@@ -939,444 +1233,294 @@ export default function App() {
           <div className="notice error">{error}</div>
         )}
 
-        {/* AKOONKA MACMIILKA */}
-        <section
-          id="account"
-          className="account-card"
-          style={{
-            margin: '24px 0',
-            padding: 18,
-            background: '#fff',
-            border: '1px solid #e2e8f0',
-            borderRadius: 14
-          }}
-        >
-          <div style={{ marginBottom: 15 }}>
-            <h2 style={{
-              margin: 0,
-              color: '#142b42',
-              fontSize: 20
-            }}>
-              {customer ? 'Akoonkayga' : 'Diiwaangelin / Gelitaan'}
-            </h2>
-
-            <p style={{
-              color: '#64748b',
-              fontSize: 13,
-              marginBottom: 0
-            }}>
-              Telefoonkaaga iyo PIN-kaaga ayaa lagu ilaalinayaa codsiyadaada.
-            </p>
-          </div>
-
-          {customer ? (
-            <>
-              <div style={{
-                padding: 14,
-                background: '#f0fdfa',
-                border: '1px solid #99f6e4',
-                borderRadius: 10
-              }}>
-                <div style={{ display: 'flex', gap: 9, alignItems: 'center' }}>
-                  <User color="#167b78" size={20} />
-                  <strong>{customer.name}</strong>
-                </div>
-
-                <div style={{
-                  marginTop: 7,
-                  color: '#475569',
-                  fontSize: 14
-                }}>
-                  <Phone size={15} /> {customer.phone}
-                </div>
-
-                <p style={{
-                  margin: '9px 0 0',
-                  color: '#64748b',
-                  fontSize: 12
-                }}>
-                  Telefoonkan ayaa ku xiran akoonkaaga, mana beddeli kartid.
-                </p>
-              </div>
-
-              <div style={{
-                display: 'flex',
-                gap: 8,
-                marginTop: 12,
-                flexWrap: 'wrap'
-              }}>
-                <button
-                  type="button"
-                  onClick={loadMyRequests}
-                  disabled={trackingLoading}
-                  style={{
-                    padding: '10px 13px',
-                    border: 0,
-                    borderRadius: 8,
-                    background: '#142b42',
-                    color: '#fff',
-                    fontWeight: 700
-                  }}
-                >
-                  {trackingLoading ? 'Sug...' : 'Dib u hubi codsiyada'}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={logoutCustomer}
-                  style={{
-                    padding: '10px 13px',
-                    border: '1px solid #cbd5e1',
-                    borderRadius: 8,
-                    background: '#fff',
-                    color: '#b91c1c',
-                    fontWeight: 700
-                  }}
-                >
-                  <LogOut size={15} /> Ka bax
-                </button>
-              </div>
-
-              <h3 style={{
-                marginTop: 22,
+        {/* AKOONKA: MACLUUMAADKA IYO CODSIYADA KELIYA */}
+        {customer && (
+          <section
+            id="account"
+            className="account-card"
+            style={{
+              margin: '24px 0',
+              padding: 18,
+              background: '#fff',
+              border: '1px solid #e2e8f0',
+              borderRadius: 14
+            }}
+          >
+            <div style={{ marginBottom: 15 }}>
+              <h2 style={{
+                margin: 0,
                 color: '#142b42',
-                fontSize: 17
+                fontSize: 20
               }}>
-                Codsiyadayda
-              </h3>
+                Akoonkayga
+              </h2>
 
-              {trackingLoading && trackingRequests.length === 0 && (
-                <p style={{ color: '#64748b', fontSize: 14 }}>
-                  Codsiyadaada waa la soo qaadayaa...
-                </p>
-              )}
+              <p style={{
+                color: '#64748b',
+                fontSize: 13,
+                marginBottom: 0
+              }}>
+                Waxaad halkan ka arki kartaa codsiyadaada kirada.
+              </p>
+            </div>
 
-              {trackingError && (
-                <p style={{
-                  color: trackingRequests.length ? '#64748b' : '#b91c1c',
-                  fontSize: 14,
-                  lineHeight: 1.6
-                }}>
-                  {trackingError}
-                </p>
-              )}
-
-              {trackingRequests.map(request => {
-                const info = requestStatus(request.status);
-                const car = cars.find(c => c.id === request.car_id);
-                const status = String(request.status || '').toLowerCase();
-                const approved = status === 'approved';
-                const pending = status === 'pending';
-                const cancelled = status === 'cancelled';
-                const rejected = status === 'rejected';
-
-                return (
-                  <div
-                    key={request.id}
-                    style={{
-                      marginTop: 16,
-                      padding: 15,
-                      borderRadius: 12,
-                      background: info.background,
-                      border: `1px solid ${info.color}`
-                    }}
-                  >
-                    <div style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 8,
-                      color: info.color,
-                      fontWeight: 800,
-                      fontSize: 17
-                    }}>
-                      {approved ? (
-                        <CheckCircle2 size={21} />
-                      ) : rejected || cancelled ? (
-                        <ShieldCheck size={21} />
-                      ) : (
-                        <Clock size={21} />
-                      )}
-                      {info.title}
-                    </div>
-
-                    <p style={{
-                      color: '#334155',
-                      fontSize: 14,
-                      lineHeight: 1.6
-                    }}>
-                      {info.message}
-                    </p>
-
-                    <div style={{
-                      fontSize: 13,
-                      color: '#334155',
-                      lineHeight: 1.5
-                    }}>
-                      <p>
-                        <strong>Baabuurka:</strong>{' '}
-                        {car ? carName(car) : 'Toyota Mark II'}
-                      </p>
-
-                      <p>
-                        <strong>Qaadashada:</strong>{' '}
-                        {request.pickup_date || '—'}
-                      </p>
-
-                      <p>
-                        <strong>Soo celinta:</strong>{' '}
-                        {request.return_date || '—'}
-                      </p>
-
-                      <p>
-                        <strong>Goobta:</strong>{' '}
-                        {request.pickup_location || '—'}
-                      </p>
-
-                      {request.total_amount != null && (
-                        <p>
-                          <strong>Wadarta kirada:</strong>{' '}
-                          {money(request.total_amount)}
-                        </p>
-                      )}
-
-                      {request.payment_status && (
-                        <p>
-                          <strong>Lacag-bixinta:</strong>{' '}
-                          {request.payment_status === 'paid'
-                            ? 'Waa la bixiyey'
-                            : 'Weli lama bixin'}
-                        </p>
-                      )}
-                    </div>
-
-                    {pending && (
-                      <button
-                        type="button"
-                        disabled={cancellingId === request.id}
-                        onClick={() => cancelRequest(request)}
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: 8,
-                          width: '100%',
-                          marginTop: 14,
-                          padding: '13px 15px',
-                          border: 'none',
-                          borderRadius: 9,
-                          background: cancellingId === request.id
-                            ? '#94a3b8'
-                            : '#b91c1c',
-                          color: '#fff',
-                          fontWeight: 800,
-                          fontSize: 14
-                        }}
-                      >
-                        <XCircle size={19} />
-                        {cancellingId === request.id
-                          ? 'Waa la baajinayaa...'
-                          : 'Ka Noqo Codsiga'}
-                      </button>
-                    )}
-
-                    {approved && (
-                      <a
-                        href={`tel:${OFFICE_PHONE}`}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          gap: 8,
-                          marginTop: 8,
-                          padding: '12px 15px',
-                          borderRadius: 9,
-                          background: '#15803d',
-                          color: '#fff',
-                          textDecoration: 'none',
-                          fontWeight: 800,
-                          fontSize: 14
-                        }}
-                      >
-                        <Phone size={18} />
-                        Wac Xafiiska: 63-4445057
-                      </a>
-                    )}
-
-                    {cancelled && (
-                      <div style={{
-                        marginTop: 10,
-                        padding: 10,
-                        background: '#fff',
-                        borderRadius: 8,
-                        color: '#64748b',
-                        fontSize: 13,
-                        fontWeight: 700
-                      }}>
-                        Codsigan waa la baajiyey.
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </>
-          ) : (
-            <>
+            <div style={{
+              padding: 14,
+              background: '#f0fdfa',
+              border: '1px solid #99f6e4',
+              borderRadius: 10
+            }}>
               <div style={{
                 display: 'flex',
-                gap: 8,
-                marginBottom: 16
+                gap: 9,
+                alignItems: 'center'
               }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode('login');
-                    setAuthError('');
-                    setAuthSuccess('');
-                  }}
-                  style={{
-                    flex: 1,
-                    padding: 11,
-                    border: 0,
-                    borderRadius: 8,
-                    background: authMode === 'login' ? '#142b42' : '#e2e8f0',
-                    color: authMode === 'login' ? '#fff' : '#334155',
-                    fontWeight: 700
-                  }}
-                >
-                  Gelitaan
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAuthMode('register');
-                    setAuthError('');
-                    setAuthSuccess('');
-                  }}
-                  style={{
-                    flex: 1,
-                    padding: 11,
-                    border: 0,
-                    borderRadius: 8,
-                    background: authMode === 'register' ? '#142b42' : '#e2e8f0',
-                    color: authMode === 'register' ? '#fff' : '#334155',
-                    fontWeight: 700
-                  }}
-                >
-                  Isdiiwaangeli
-                </button>
+                <User color="#167b78" size={20} />
+                <strong>{customer.name}</strong>
               </div>
 
-              <form onSubmit={authMode === 'register' ? registerCustomer : loginCustomer}>
-                {authMode === 'register' && (
-                  <label style={fieldStyle}>
-                    <User size={16} /> Magaca oo buuxa
-                    <input
-                      required
-                      value={authForm.name}
-                      onChange={e => updateAuth('name', e.target.value)}
-                      placeholder="Magacaaga"
-                      autoComplete="name"
-                    />
-                  </label>
-                )}
-
-                <label style={fieldStyle}>
-                  <Phone size={16} /> Telefoonka
-                  <input
-                    required
-                    type="tel"
-                    value={authForm.phone}
-                    onChange={e => updateAuth('phone', e.target.value)}
-                    placeholder="634266292"
-                    autoComplete="tel"
-                  />
-                </label>
-
-                <label style={fieldStyle}>
-                  <Lock size={16} /> PIN-ka 4-ta lambar ah
-                  <input
-                    required
-                    type="password"
-                    inputMode="numeric"
-                    maxLength={4}
-                    pattern="[0-9]{4}"
-                    value={authForm.pin}
-                    onChange={e => updateAuth('pin', e.target.value.replace(/\D/g, '').slice(0, 4))}
-                    placeholder="••••"
-                    autoComplete={authMode === 'register' ? 'new-password' : 'current-password'}
-                  />
-                </label>
-
-                {authMode === 'register' && (
-                  <label style={fieldStyle}>
-                    <Lock size={16} /> Xaqiiji PIN-ka
-                    <input
-                      required
-                      type="password"
-                      inputMode="numeric"
-                      maxLength={4}
-                      pattern="[0-9]{4}"
-                      value={authForm.confirmPin}
-                      onChange={e => updateAuth('confirmPin', e.target.value.replace(/\D/g, '').slice(0, 4))}
-                      placeholder="Ku celi PIN-ka"
-                      autoComplete="new-password"
-                    />
-                  </label>
-                )}
-
-                {authError && (
-                  <div className="notice error" style={{ marginTop: 12 }}>
-                    {authError}
-                  </div>
-                )}
-
-                {authSuccess && (
-                  <div className="notice success" style={{ marginTop: 12 }}>
-                    {authSuccess}
-                  </div>
-                )}
-
-                <button
-                  type="submit"
-                  disabled={authLoading}
-                  style={{
-                    width: '100%',
-                    marginTop: 15,
-                    padding: 14,
-                    border: 0,
-                    borderRadius: 9,
-                    background: '#167b78',
-                    color: '#fff',
-                    fontWeight: 800,
-                    fontSize: 15
-                  }}
-                >
-                  {authLoading
-                    ? 'Fadlan sug...'
-                    : authMode === 'register'
-                      ? 'Samee Akoon'
-                      : 'Gal Akoonkayga'}
-                </button>
-              </form>
-
               <div style={{
-                marginTop: 14,
-                padding: 12,
-                background: '#f1f5f9',
-                borderRadius: 9,
+                marginTop: 7,
                 color: '#475569',
-                fontSize: 12,
+                fontSize: 14
+              }}>
+                <Phone size={15} /> {customer.phone}
+              </div>
+
+              <p style={{
+                margin: '9px 0 0',
+                color: '#64748b',
+                fontSize: 12
+              }}>
+                Telefoonkan ayaa ku xiran akoonkaaga, mana beddeli kartid.
+              </p>
+            </div>
+
+            <div style={{
+              display: 'flex',
+              gap: 8,
+              marginTop: 12,
+              flexWrap: 'wrap'
+            }}>
+              <button
+                type="button"
+                onClick={loadMyRequests}
+                disabled={trackingLoading}
+                style={{
+                  padding: '10px 13px',
+                  border: 0,
+                  borderRadius: 8,
+                  background: '#142b42',
+                  color: '#fff',
+                  fontWeight: 700
+                }}
+              >
+                {trackingLoading ? 'Sug...' : 'Dib u hubi codsiyada'}
+              </button>
+
+              <button
+                type="button"
+                onClick={logoutCustomer}
+                style={{
+                  padding: '10px 13px',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: 8,
+                  background: '#fff',
+                  color: '#b91c1c',
+                  fontWeight: 700
+                }}
+              >
+                <LogOut size={15} /> Ka bax
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* CODSIYADA */}
+        {customer && (
+          <section id="my-requests" className="section">
+            <div className="section-heading">
+              <div>
+                <small>AKOONKA MACMIILKA</small>
+                <h2>Codsiyadayda</h2>
+              </div>
+            </div>
+
+            {trackingLoading && trackingRequests.length === 0 && (
+              <p style={{ color: '#64748b', fontSize: 14 }}>
+                Codsiyadaada waa la soo qaadayaa...
+              </p>
+            )}
+
+            {trackingError && (
+              <p style={{
+                color: trackingRequests.length ? '#64748b' : '#b91c1c',
+                fontSize: 14,
                 lineHeight: 1.6
               }}>
-                <ShieldCheck size={19} color="#167b78" />
-                <br />
-                PIN-kaaga si ammaan ah ayaa loo hubinayaa. Ha la wadaagin qof kale.
-                Telefoonka aad diiwaangeliso lama beddeli karo.
-              </div>
-            </>
-          )}
-        </section>
+                {trackingError}
+              </p>
+            )}
+
+            {trackingRequests.map(request => {
+              const info = requestStatus(request.status);
+              const car = cars.find(c => c.id === request.car_id);
+              const status = String(request.status || '').toLowerCase();
+              const approved = status === 'approved';
+              const pending = status === 'pending';
+              const cancelled = status === 'cancelled';
+              const rejected = status === 'rejected';
+
+              return (
+                <div
+                  key={request.id}
+                  style={{
+                    marginTop: 16,
+                    padding: 15,
+                    borderRadius: 12,
+                    background: info.background,
+                    border: `1px solid ${info.color}`
+                  }}
+                >
+                  <div style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    color: info.color,
+                    fontWeight: 800,
+                    fontSize: 17
+                  }}>
+                    {approved ? (
+                      <CheckCircle2 size={21} />
+                    ) : rejected || cancelled ? (
+                      <ShieldCheck size={21} />
+                    ) : (
+                      <Clock size={21} />
+                    )}
+                    {info.title}
+                  </div>
+
+                  <p style={{
+                    color: '#334155',
+                    fontSize: 14,
+                    lineHeight: 1.6
+                  }}>
+                    {info.message}
+                  </p>
+
+                  <div style={{
+                    fontSize: 13,
+                    color: '#334155',
+                    lineHeight: 1.5
+                  }}>
+                    <p>
+                      <strong>Baabuurka:</strong>{' '}
+                      {car ? carName(car) : 'Toyota Mark II'}
+                    </p>
+
+                    <p>
+                      <strong>Qaadashada:</strong>{' '}
+                      {request.pickup_date || '—'}
+                    </p>
+
+                    <p>
+                      <strong>Soo celinta:</strong>{' '}
+                      {request.return_date || '—'}
+                    </p>
+
+                    <p>
+                      <strong>Goobta:</strong>{' '}
+                      {request.pickup_location || '—'}
+                    </p>
+
+                    {request.total_amount != null && (
+                      <p>
+                        <strong>Wadarta kirada:</strong>{' '}
+                        {money(request.total_amount)}
+                      </p>
+                    )}
+
+                    {request.payment_status && (
+                      <p>
+                        <strong>Lacag-bixinta:</strong>{' '}
+                        {request.payment_status === 'paid'
+                          ? 'Waa la bixiyey'
+                          : 'Weli lama bixin'}
+                      </p>
+                    )}
+                  </div>
+
+                  {pending && (
+                    <button
+                      type="button"
+                      disabled={cancellingId === request.id}
+                      onClick={() => cancelRequest(request)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 8,
+                        width: '100%',
+                        marginTop: 14,
+                        padding: '13px 15px',
+                        border: 'none',
+                        borderRadius: 9,
+                        background: cancellingId === request.id
+                          ? '#94a3b8'
+                          : '#b91c1c',
+                        color: '#fff',
+                        fontWeight: 800,
+                        fontSize: 14
+                      }}
+                    >
+                      <XCircle size={19} />
+                      {cancellingId === request.id
+                        ? 'Waa la baajinayaa...'
+                        : 'Ka Noqo Codsiga'}
+                    </button>
+                  )}
+
+                  {approved && (
+                    <a
+                      href={`tel:${OFFICE_PHONE}`}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 8,
+                        marginTop: 8,
+                        padding: '12px 15px',
+                        borderRadius: 9,
+                        background: '#15803d',
+                        color: '#fff',
+                        textDecoration: 'none',
+                        fontWeight: 800,
+                        fontSize: 14
+                      }}
+                    >
+                      <Phone size={18} />
+                      Wac Xafiiska: 63-4445057
+                    </a>
+                  )}
+
+                  {cancelled && (
+                    <div style={{
+                      marginTop: 10,
+                      padding: 10,
+                      background: '#fff',
+                      borderRadius: 8,
+                      color: '#64748b',
+                      fontSize: 13,
+                      fontWeight: 700
+                    }}>
+                      Codsigan waa la baajiyey.
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </section>
+        )}
 
         {/* BAABUURTA */}
         <section id="cars" className="section">
@@ -1437,7 +1581,7 @@ export default function App() {
                     <button
                       onClick={() => {
                         if (!customer) {
-                          goToSection('account');
+                          setSidebarOpen(true);
                           setAuthError(
                             'Marka hore gal akoonkaaga ama is diiwaangeli.'
                           );
@@ -1628,10 +1772,22 @@ export default function App() {
           <span>Baabuurta</span>
         </a>
 
-        <a href="#account">
+        <button
+          type="button"
+          onClick={() => setSidebarOpen(true)}
+          style={{
+            border: 0,
+            background: 'transparent',
+            color: 'inherit',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 5
+          }}
+        >
           <User />
           <span>Akoonkayga</span>
-        </a>
+        </button>
 
         <a href="#my-requests">
           <CalendarDays />
