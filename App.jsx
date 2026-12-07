@@ -1,3 +1,4 @@
+
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   CarFront, CalendarDays, Phone, Search, ArrowLeft,
@@ -7,7 +8,6 @@ import {
 import { supabase } from './supabaseClient';
 
 const OFFICE_PHONE = '634445057';
-const SESSION_KEY = 'ducaysane_customer_session';
 
 const money = value => {
   const n = Number(value);
@@ -27,6 +27,11 @@ function normalizePhone(value) {
   let phone = String(value || '').replace(/[\s-]/g, '');
   phone = phone.replace(/^\+252/, '').replace(/^252/, '');
   return phone;
+}
+
+// Email gaar ah oo gudaha ah. Macmiilku ma arko mana isticmaalo email-kan.
+function phoneToAuthEmail(phone) {
+  return `customer-${phone}@ducaysane.invalid`;
 }
 
 function hargeisaNowInput(extraMinutes = 10) {
@@ -80,11 +85,6 @@ function carImage(car) {
   return first(car, ['image_url', 'photo_url', 'image', 'picture'], '');
 }
 
-function unwrapResult(data) {
-  if (Array.isArray(data)) return data[0] ?? null;
-  return data;
-}
-
 const fieldStyle = {
   display: 'flex',
   flexDirection: 'column',
@@ -113,20 +113,19 @@ export default function App() {
   });
 
   const [customer, setCustomer] = useState(null);
-  const [customerPin, setCustomerPin] = useState('');
-
   const [authMode, setAuthMode] = useState('login');
+
   const [authForm, setAuthForm] = useState({
     name: '',
     phone: '',
-    pin: '',
-    confirmPin: ''
+    password: '',
+    confirmPassword: ''
   });
 
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
   const [authSuccess, setAuthSuccess] = useState('');
-  const [showPin, setShowPin] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const [checking, setChecking] = useState(false);
   const [availability, setAvailability] = useState(null);
@@ -137,43 +136,63 @@ export default function App() {
   const [trackingError, setTrackingError] = useState('');
   const [cancellingId, setCancellingId] = useState(null);
 
-  // Session-ka waxaa lagu kaydinayaa localStorage si login-ku u sii jiro
-  // marka browser-ka ama app-ka dib loo furo.
+  // Supabase Auth session: password lama kaydinayo localStorage.
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem(SESSION_KEY);
+    let alive = true;
 
-      if (saved) {
-        const session = JSON.parse(saved);
-
-        if (session?.customer && session?.pin) {
-          setCustomer(session.customer);
-          setCustomerPin(session.pin);
-        }
+    function setCustomerFromUser(user) {
+      if (!user) {
+        setCustomer(null);
+        return;
       }
-    } catch {
-      localStorage.removeItem(SESSION_KEY);
-    } finally {
-      setSessionLoading(false);
+
+      const metadata = user.user_metadata || {};
+
+      setCustomer({
+        id: user.id,
+        name: metadata.full_name || '',
+        phone: metadata.phone || ''
+      });
     }
+
+    async function initializeSession() {
+      try {
+        const { data, error: sessionError } =
+          await supabase.auth.getSession();
+
+        if (sessionError) throw sessionError;
+
+        if (alive) {
+          setCustomerFromUser(data.session?.user || null);
+        }
+      } catch (err) {
+        if (alive) {
+          setCustomer(null);
+          setAuthError('Akoonka lama hubin karin: ' + err.message);
+        }
+      } finally {
+        if (alive) setSessionLoading(false);
+      }
+    }
+
+    initializeSession();
+
+    const {
+      data: { subscription }
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (alive) {
+        setCustomerFromUser(session?.user || null);
+        setSessionLoading(false);
+      }
+    });
+
+    return () => {
+      alive = false;
+      subscription.unsubscribe();
+    };
   }, []);
 
-  function saveSession(account, pin) {
-    setCustomer(account);
-    setCustomerPin(pin);
-
-    try {
-      localStorage.setItem(
-        SESSION_KEY,
-        JSON.stringify({ customer: account, pin })
-      );
-    } catch {
-      // Session-ku wuxuu shaqaynayaa inta app-ku furan yahay.
-    }
-  }
-
-  // Baabuurta xogtooda waa la soo qaadaa, laakiin lama muujinayo
-  // ilaa macmiilku login sameeyo.
+  // Baabuurta xogtooda waa la soo qaadaa.
   useEffect(() => {
     let alive = true;
 
@@ -253,14 +272,24 @@ export default function App() {
     setAuthSuccess('');
   }
 
+  function clearAuthForm() {
+    setAuthForm({
+      name: '',
+      phone: '',
+      password: '',
+      confirmPassword: ''
+    });
+  }
+
+  // Diiwaangelinta Phone + Password
   async function registerCustomer(e) {
     e.preventDefault();
     if (authLoading) return;
 
     const name = authForm.name.trim();
     const phone = normalizePhone(authForm.phone);
-    const pin = authForm.pin.trim();
-    const confirmPin = authForm.confirmPin.trim();
+    const password = authForm.password;
+    const confirmPassword = authForm.confirmPassword;
 
     if (name.length < 2) {
       setAuthError('Fadlan geli magacaaga oo buuxa.');
@@ -272,141 +301,128 @@ export default function App() {
       return;
     }
 
-    if (!/^\d{4}$/.test(pin)) {
-      setAuthError('PIN-ku waa inuu ka koobnaadaa 4 lambar.');
+    if (password.length < 8) {
+      setAuthError('Password-ku waa inuu ugu yaraan ka koobnaadaa 8 xaraf.');
       return;
     }
 
-    if (pin !== confirmPin) {
-      setAuthError('Labada PIN isma laha. Dib u hubi.');
+    if (password !== confirmPassword) {
+      setAuthError('Labada password isma laha. Dib u hubi.');
       return;
     }
 
     setAuthLoading(true);
     setAuthError('');
+    setAuthSuccess('');
 
     try {
-      const { data, error: rpcError } = await supabase.rpc(
-        'register_customer_with_pin',
-        {
-          p_name: name,
-          p_phone: phone,
-          p_pin: pin
+      const email = phoneToAuthEmail(phone);
+
+      const { data, error: signupError } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: {
+            full_name: name,
+            phone
+          }
         }
-      );
-
-      if (rpcError) throw rpcError;
-
-      const result = unwrapResult(data);
-
-      if (result?.success === false) {
-        throw new Error(result.message || 'Diiwaangelintu way fashilantay.');
-      }
-
-      const { data: loginData, error: loginError } = await supabase.rpc(
-        'customer_login_with_pin',
-        {
-          p_phone: phone,
-          p_pin: pin
-        }
-      );
-
-      if (loginError) throw loginError;
-
-      const account = unwrapResult(loginData);
-
-      if (!account || account.success === false) {
-        throw new Error(
-          account?.message ||
-          'Diiwaangelintu way dhacday, laakiin gelitaanku ma suurtagelin.'
-        );
-      }
-
-      const loggedCustomer = {
-        id: account.id,
-        name: account.full_name || account.name || name,
-        phone: account.phone || phone
-      };
-
-      saveSession(loggedCustomer, pin);
-
-      setAuthSuccess('Diiwaangelintaadu way guulaysatay.');
-      setAuthForm({
-        name: '',
-        phone: '',
-        pin: '',
-        confirmPin: ''
       });
 
+      if (signupError) throw signupError;
+
+      if (!data.user) {
+        throw new Error('Akoonka lama abuuri karin. Fadlan mar kale isku day.');
+      }
+
+      if (!data.session) {
+        setAuthSuccess(
+          'Akoonka waa la sameeyey. Fadlan ku gal telefoonkaaga iyo password-kaaga.'
+        );
+        setAuthMode('login');
+        setAuthForm({
+          name: '',
+          phone,
+          password: '',
+          confirmPassword: ''
+        });
+        return;
+      }
+
+      setCustomer({
+        id: data.user.id,
+        name,
+        phone
+      });
+
+      setAuthSuccess('Diiwaangelintaadu way guulaysatay.');
+      clearAuthForm();
       setTrackingRequests([]);
       setTrackingError('');
       setSidebarOpen(false);
     } catch (err) {
-      setAuthError(err.message || 'Diiwaangelintu way fashilantay.');
+      let message = err.message || 'Diiwaangelintu way fashilantay.';
+
+      if (
+        message.toLowerCase().includes('already registered') ||
+        message.toLowerCase().includes('already exists')
+      ) {
+        message = 'Telefoonkan hore ayuu akoon ugu leeyahay. Fadlan gal akoonkaaga.';
+      }
+
+      setAuthError(message);
     } finally {
       setAuthLoading(false);
     }
   }
 
+  // Gelitaanka Phone + Password
   async function loginCustomer(e) {
     e.preventDefault();
     if (authLoading) return;
 
     const phone = normalizePhone(authForm.phone);
-    const pin = authForm.pin.trim();
+    const password = authForm.password;
 
     if (!/^63\d{7}$/.test(phone)) {
       setAuthError('Telefoonka geli 9 lambar oo ka bilaabma 63.');
       return;
     }
 
-    if (!/^\d{4}$/.test(pin)) {
-      setAuthError('Geli PIN-kaaga 4-ta lambar ah.');
+    if (!password) {
+      setAuthError('Fadlan geli password-kaaga.');
       return;
     }
 
     setAuthLoading(true);
     setAuthError('');
+    setAuthSuccess('');
 
     try {
-      const { data, error: rpcError } = await supabase.rpc(
-        'customer_login_with_pin',
-        {
-          p_phone: phone,
-          p_pin: pin
-        }
-      );
+      const email = phoneToAuthEmail(phone);
 
-      if (rpcError) throw rpcError;
+      const { data, error: loginError } =
+        await supabase.auth.signInWithPassword({
+          email,
+          password
+        });
 
-      const account = unwrapResult(data);
+      if (loginError) throw loginError;
 
-      if (!account || account.success === false) {
-        throw new Error(
-          account?.message || 'Telefoonka ama PIN-ka waa khaldan yahay.'
-        );
+      if (!data.user) {
+        throw new Error('Akoonka lama helin.');
       }
 
-      const loggedCustomer = {
-        id: account.id,
-        name: account.full_name || account.name,
-        phone: account.phone || phone
-      };
+      const metadata = data.user.user_metadata || {};
 
-      if (!loggedCustomer.name) {
-        throw new Error('Xogta macmiilka si sax ah looma helin.');
-      }
-
-      saveSession(loggedCustomer, pin);
-
-      setAuthSuccess('Si guul leh ayaad u gashay.');
-      setAuthForm({
-        name: '',
-        phone: '',
-        pin: '',
-        confirmPin: ''
+      setCustomer({
+        id: data.user.id,
+        name: metadata.full_name || '',
+        phone: metadata.phone || phone
       });
 
+      setAuthSuccess('Si guul leh ayaad u gashay.');
+      clearAuthForm();
       setTrackingRequests([]);
       setTrackingError('');
       setSidebarOpen(false);
@@ -418,28 +434,28 @@ export default function App() {
         });
       }, 300);
     } catch (err) {
-      setAuthError(err.message || 'Gelitaanku wuu fashilmay.');
+      setAuthError(
+        err.message || 'Telefoonka ama password-ka waa khaldan yahay.'
+      );
     } finally {
       setAuthLoading(false);
     }
   }
 
-  function logoutCustomer() {
-    localStorage.removeItem(SESSION_KEY);
+  async function logoutCustomer() {
+    const { error: logoutError } = await supabase.auth.signOut();
+
+    if (logoutError) {
+      setAuthError('Ka bixitaanka akoonka wuu fashilmay: ' + logoutError.message);
+      return;
+    }
 
     setCustomer(null);
-    setCustomerPin('');
     setTrackingRequests([]);
     setTrackingError('');
     setSelected(null);
     setSidebarOpen(false);
-
-    setAuthForm({
-      name: '',
-      phone: '',
-      pin: '',
-      confirmPin: ''
-    });
+    clearAuthForm();
 
     setAuthMode('login');
     setAuthSuccess('Waad ka baxday akoonkaaga.');
@@ -452,24 +468,23 @@ export default function App() {
     }, 150);
   }
 
+  // Codsiyada waxaa lagu soo qaadanayaa user_id-ga Auth.
   async function loadMyRequests() {
-    if (!customer?.phone || !customerPin) return;
+    if (!customer?.id) return;
 
     setTrackingLoading(true);
     setTrackingError('');
 
     try {
-      const { data, error: rpcError } = await supabase.rpc(
-        'get_customer_rental_requests_with_pin',
-        {
-          p_customer_phone: customer.phone,
-          p_pin: customerPin
-        }
-      );
+      const { data, error: requestError } = await supabase
+        .from('rental_requests')
+        .select('*')
+        .eq('customer_user_id', customer.id)
+        .order('created_at', { ascending: false });
 
-      if (rpcError) throw rpcError;
+      if (requestError) throw requestError;
 
-      setTrackingRequests(Array.isArray(data) ? data : []);
+      setTrackingRequests(data || []);
 
       if (!data || data.length === 0) {
         setTrackingError('Weli wax codsi ah lagama helin akoonkaaga.');
@@ -482,7 +497,7 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (!customer?.phone || !customerPin) return;
+    if (!customer?.id) return;
 
     loadMyRequests();
 
@@ -491,7 +506,7 @@ export default function App() {
     }, 15000);
 
     return () => clearInterval(timer);
-  }, [customer?.phone, customerPin]);
+  }, [customer?.id]);
 
   function openBooking(car) {
     if (!customer) {
@@ -558,8 +573,9 @@ export default function App() {
     };
   }
 
+  // Macmiilku wuxuu baajin karaa oo keliya codsigiisa pending ah.
   async function cancelRequest(request) {
-    if (cancellingId || !request?.id || !customer || !customerPin) return;
+    if (cancellingId || !request?.id || !customer?.id) return;
 
     if (String(request.status || '').toLowerCase() !== 'pending') {
       alert('Waxa la baajin karaa oo keliya codsiyada sugaya.');
@@ -573,17 +589,15 @@ export default function App() {
 
     try {
       const { data, error: cancelError } = await supabase.rpc(
-        'cancel_customer_rental_request_with_pin',
+        'cancel_customer_rental_request_auth',
         {
-          p_request_id: request.id,
-          p_customer_phone: customer.phone,
-          p_pin: customerPin
+          p_request_id: request.id
         }
       );
 
       if (cancelError) throw cancelError;
 
-      if (data === false || data === null) {
+      if (data !== true) {
         throw new Error('Codsigan lama baajin karin.');
       }
 
@@ -605,6 +619,7 @@ export default function App() {
     }
   }
 
+  // Hubinta helitaanka baabuurka iyo dirista booking-ka.
   async function checkAvailability(e) {
     e.preventDefault();
 
@@ -613,8 +628,8 @@ export default function App() {
     setError('');
     setAvailability(null);
 
-    if (!customer || !customerPin) {
-      setError('Marka hore gal akoonkaaga ama is diiwaangeli.');
+    if (!customer?.id) {
+      setError('Marka hore gal akoonkaaga.');
       return;
     }
 
@@ -676,11 +691,9 @@ export default function App() {
       }
 
       const { data: submitData, error: submitError } = await supabase.rpc(
-        'submit_customer_rental_request_with_pin',
+        'submit_customer_rental_request_auth',
         {
           p_car_id: selected.id,
-          p_customer_phone: customer.phone,
-          p_pin: customerPin,
           p_pickup_at: pickupISO,
           p_return_at: returnISO,
           p_pickup_location: form.location.trim() || 'Hargeysa',
@@ -694,7 +707,7 @@ export default function App() {
 
       if (submitError) throw submitError;
 
-      if (submitData === false || submitData === null) {
+      if (!submitData) {
         throw new Error('Dalabka lama xaqiijin. Fadlan mar kale isku day.');
       }
 
@@ -735,349 +748,171 @@ export default function App() {
         .app-shell { color: #142b42; padding-bottom: 85px; }
 
         .side-overlay {
-          position: fixed;
-          inset: 0;
-          background: rgba(15,23,42,.58);
-          z-index: 9998;
+          position: fixed; inset: 0;
+          background: rgba(15,23,42,.58); z-index: 9998;
         }
-
         .side-menu {
-          position: fixed;
-          top: 0;
-          left: 0;
-          bottom: 0;
-          width: 300px;
-          max-width: 85vw;
-          background: #142b42;
-          color: white;
-          z-index: 9999;
-          padding: 22px 17px;
-          transform: translateX(-105%);
-          transition: transform .25s ease;
-          overflow-y: auto;
+          position: fixed; top: 0; left: 0; bottom: 0;
+          width: 300px; max-width: 85vw;
+          background: #142b42; color: white; z-index: 9999;
+          padding: 22px 17px; transform: translateX(-105%);
+          transition: transform .25s ease; overflow-y: auto;
           box-shadow: 8px 0 30px rgba(0,0,0,.2);
         }
-
         .side-menu.open { transform: translateX(0); }
-
         .side-brand {
-          display: flex;
-          align-items: center;
-          gap: 12px;
+          display: flex; align-items: center; gap: 12px;
           padding: 12px 8px 25px;
           border-bottom: 1px solid rgba(255,255,255,.12);
         }
-
         .side-brand-icon {
-          width: 50px;
-          height: 50px;
-          background: #167b78;
-          border-radius: 14px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
+          width: 50px; height: 50px; background: #167b78;
+          border-radius: 14px; display: flex;
+          align-items: center; justify-content: center;
         }
-
         .side-brand strong { display: block; font-size: 18px; }
         .side-brand small { color: #a7c4d4; font-size: 11px; letter-spacing: 1.5px; }
-
         .side-close {
-          margin-left: auto;
-          border: 0;
-          background: rgba(255,255,255,.1);
-          color: white;
-          width: 38px;
-          height: 38px;
-          border-radius: 10px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
+          margin-left: auto; border: 0; background: rgba(255,255,255,.1);
+          color: white; width: 38px; height: 38px; border-radius: 10px;
+          display: flex; align-items: center; justify-content: center;
         }
-
         .side-label {
-          margin: 26px 10px 12px;
-          color: #91b1c4;
-          font-size: 12px;
-          font-weight: 800;
-          letter-spacing: 1px;
+          margin: 26px 10px 12px; color: #91b1c4;
+          font-size: 12px; font-weight: 800; letter-spacing: 1px;
         }
-
         .side-link {
-          width: 100%;
-          display: flex;
-          align-items: center;
-          gap: 14px;
-          padding: 15px 12px;
-          margin: 5px 0;
-          border: 0;
-          border-radius: 11px;
-          background: transparent;
-          color: #e5eef5;
-          text-align: left;
-          font-size: 15px;
-          font-weight: 700;
-          cursor: pointer;
+          width: 100%; display: flex; align-items: center; gap: 14px;
+          padding: 15px 12px; margin: 5px 0; border: 0;
+          border-radius: 11px; background: transparent; color: #e5eef5;
+          text-align: left; font-size: 15px; font-weight: 700; cursor: pointer;
         }
-
         .side-link:hover { background: #167b78; }
-
         .side-footer {
-          margin-top: 35px;
-          padding: 18px 10px;
+          margin-top: 35px; padding: 18px 10px;
           border-top: 1px solid rgba(255,255,255,.12);
-          color: #a7c4d4;
-          font-size: 13px;
-          line-height: 1.7;
+          color: #a7c4d4; font-size: 13px; line-height: 1.7;
         }
 
         .topbar {
-          position: sticky;
-          top: 0;
-          z-index: 100;
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          padding: 13px 16px;
-          background: #142b42;
-          color: white;
-          min-height: 82px;
-          box-shadow: 0 4px 18px rgba(20,43,66,.12);
+          position: sticky; top: 0; z-index: 100;
+          display: flex; align-items: center; gap: 12px;
+          padding: 13px 16px; background: #142b42; color: white;
+          min-height: 82px; box-shadow: 0 4px 18px rgba(20,43,66,.12);
         }
-
         .menu-button {
-          width: 42px;
-          height: 42px;
-          border: 0;
-          border-radius: 11px;
-          background: rgba(255,255,255,.05);
-          color: white;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-          flex-shrink: 0;
+          width: 42px; height: 42px; border: 0; border-radius: 11px;
+          background: rgba(255,255,255,.05); color: white;
+          display: flex; align-items: center; justify-content: center;
+          cursor: pointer; flex-shrink: 0;
         }
-
         .brand-mark {
-          width: 52px;
-          height: 52px;
-          background: #167b78;
-          border-radius: 14px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          flex-shrink: 0;
+          width: 52px; height: 52px; background: #167b78;
+          border-radius: 14px; display: flex; align-items: center;
+          justify-content: center; flex-shrink: 0;
         }
-
-        .brand-name strong {
-          display: block;
-          font-size: 19px;
-          line-height: 1.2;
-        }
-
+        .brand-name strong { display: block; font-size: 19px; line-height: 1.2; }
         .brand-name span {
-          display: block;
-          color: #36c4ad;
-          font-size: 10px;
-          letter-spacing: 2px;
-          font-weight: 800;
-          margin-top: 4px;
+          display: block; color: #36c4ad; font-size: 10px;
+          letter-spacing: 2px; font-weight: 800; margin-top: 4px;
         }
-
         .call {
-          width: 43px;
-          height: 43px;
-          border: 1px solid rgba(255,255,255,.15);
-          border-radius: 12px;
-          color: white;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          flex-shrink: 0;
-          margin-left: auto;
+          width: 43px; height: 43px; border: 1px solid rgba(255,255,255,.15);
+          border-radius: 12px; color: white; display: flex;
+          align-items: center; justify-content: center;
+          flex-shrink: 0; margin-left: auto;
         }
 
         main { max-width: 1100px; margin: auto; padding: 18px; }
-
         .hero {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 15px;
-          padding: 35px 25px;
-          border-radius: 25px;
+          display: flex; align-items: center; justify-content: space-between;
+          gap: 15px; padding: 35px 25px; border-radius: 25px;
           background: linear-gradient(130deg,#142b42,#075b70,#167b78);
-          color: white;
-          overflow: hidden;
-          position: relative;
+          color: white; overflow: hidden; position: relative;
         }
-
         .hero-copy { position: relative; z-index: 1; max-width: 600px; }
         .hero-copy small { color: #69e0cf; font-weight: 800; letter-spacing: 2px; }
         .hero-copy h1 { font-size: clamp(30px,7vw,48px); line-height: 1.12; margin: 15px 0; }
         .hero-copy p { color: #d5e8ef; font-size: 16px; line-height: 1.6; }
-
         .hero-button {
-          display: inline-flex;
-          align-items: center;
-          gap: 10px;
-          padding: 14px 20px;
-          border-radius: 12px;
-          background: #13a69a;
-          color: white;
-          text-decoration: none;
-          font-weight: 800;
-          margin-top: 12px;
+          display: inline-flex; align-items: center; gap: 10px;
+          padding: 14px 20px; border-radius: 12px;
+          background: #13a69a; color: white; text-decoration: none;
+          font-weight: 800; margin-top: 12px;
         }
-
         .hero-car { color: rgba(255,255,255,.13); flex-shrink: 0; }
 
         .notice {
-          display: flex;
-          align-items: flex-start;
-          gap: 10px;
-          padding: 14px;
-          border-radius: 12px;
-          margin: 15px 0;
-          line-height: 1.6;
+          display: flex; align-items: flex-start; gap: 10px;
+          padding: 14px; border-radius: 12px; margin: 15px 0; line-height: 1.6;
         }
-
         .notice.success { background: #dcfce7; color: #166534; }
         .notice.error { background: #fee2e2; color: #991b1b; }
 
         .account-card {
-          margin: 22px 0;
-          padding: 22px;
-          background: white;
-          border: 1px solid #e2e8f0;
-          border-radius: 20px;
+          margin: 22px 0; padding: 22px; background: white;
+          border: 1px solid #e2e8f0; border-radius: 20px;
           box-shadow: 0 5px 22px rgba(20,43,66,.04);
           scroll-margin-top: 100px;
         }
-
         .account-card h2 { color: #142b42; font-size: 24px; margin: 0; }
         .account-subtitle { color: #7b8797; font-size: 15px; line-height: 1.6; }
-
         .auth-tabs {
-          display: flex;
-          gap: 8px;
-          background: #eef2f7;
-          padding: 5px;
-          border-radius: 13px;
-          margin: 20px 0;
+          display: flex; gap: 8px; background: #eef2f7;
+          padding: 5px; border-radius: 13px; margin: 20px 0;
         }
-
         .auth-tab {
-          flex: 1;
-          padding: 13px 8px;
-          border: 0;
-          border-radius: 10px;
-          background: transparent;
-          color: #64748b;
-          font-weight: 800;
-          font-size: 15px;
-          cursor: pointer;
+          flex: 1; padding: 13px 8px; border: 0; border-radius: 10px;
+          background: transparent; color: #64748b; font-weight: 800;
+          font-size: 15px; cursor: pointer;
         }
-
         .auth-tab.active {
-          background: #142b42;
-          color: white;
+          background: #142b42; color: white;
           box-shadow: 0 4px 12px rgba(20,43,66,.15);
         }
-
         .auth-input-wrap { position: relative; }
-
         .auth-input {
-          width: 100%;
-          min-height: 53px;
-          padding: 14px 15px;
-          border: 1px solid #dbe3ec;
-          border-radius: 12px;
-          background: #f8fafc;
-          color: #142b42;
-          font-size: 16px;
-          outline: none;
+          width: 100%; min-height: 53px; padding: 14px 15px;
+          border: 1px solid #dbe3ec; border-radius: 12px;
+          background: #f8fafc; color: #142b42; font-size: 16px; outline: none;
         }
-
         .auth-input:focus {
-          border-color: #167b78;
-          background: white;
+          border-color: #167b78; background: white;
           box-shadow: 0 0 0 3px rgba(22,123,120,.1);
         }
-
-        .pin-input { padding-right: 50px; }
-
-        .pin-toggle {
-          position: absolute;
-          right: 12px;
-          top: 50%;
-          transform: translateY(-50%);
-          border: 0;
-          background: transparent;
-          color: #64748b;
-          padding: 5px;
+        .password-input { padding-right: 50px; }
+        .password-toggle {
+          position: absolute; right: 12px; top: 50%;
+          transform: translateY(-50%); border: 0;
+          background: transparent; color: #64748b; padding: 5px;
         }
-
         .auth-submit {
-          width: 100%;
-          min-height: 58px;
-          margin-top: 10px;
-          border: 0;
-          border-radius: 13px;
+          width: 100%; min-height: 58px; margin-top: 10px;
+          border: 0; border-radius: 13px;
           background: linear-gradient(110deg,#167b78,#0b9389);
-          color: white;
-          font-size: 17px;
-          font-weight: 900;
-          box-shadow: 0 7px 18px rgba(22,123,120,.18);
-          cursor: pointer;
+          color: white; font-size: 17px; font-weight: 900;
+          box-shadow: 0 7px 18px rgba(22,123,120,.18); cursor: pointer;
         }
-
         .auth-submit:disabled { opacity: .65; }
-
         .auth-security {
-          margin-top: 17px;
-          padding: 16px;
-          background: #f0f4f9;
-          border-radius: 13px;
-          color: #64748b;
-          font-size: 13px;
-          line-height: 1.7;
+          margin-top: 17px; padding: 16px; background: #f0f4f9;
+          border-radius: 13px; color: #64748b; font-size: 13px; line-height: 1.7;
         }
-
         .profile-box {
-          padding: 16px;
-          background: #f0fdfa;
-          border: 1px solid #b9ece4;
-          border-radius: 14px;
-          line-height: 1.6;
+          padding: 16px; background: #f0fdfa;
+          border: 1px solid #b9ece4; border-radius: 14px; line-height: 1.6;
         }
-
         .profile-box strong { font-size: 17px; }
         .profile-box p { color: #64748b; font-size: 13px; margin-bottom: 0; }
-
         .account-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
-
         .action-button {
-          padding: 12px 15px;
-          border: 0;
-          border-radius: 10px;
-          background: #142b42;
-          color: white;
-          font-weight: 800;
-          cursor: pointer;
+          padding: 12px 15px; border: 0; border-radius: 10px;
+          background: #142b42; color: white; font-weight: 800; cursor: pointer;
         }
-
         .logout-button {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          padding: 12px 15px;
-          border: 0;
-          border-radius: 10px;
-          background: #b91c1c;
-          color: white;
-          font-weight: 800;
-          cursor: pointer;
+          display: flex; align-items: center; gap: 8px;
+          padding: 12px 15px; border: 0; border-radius: 10px;
+          background: #b91c1c; color: white; font-weight: 800; cursor: pointer;
         }
 
         .section { margin: 30px 0; scroll-margin-top: 100px; }
@@ -1085,62 +920,113 @@ export default function App() {
         .section-heading small { color: #167b78; font-weight: 900; letter-spacing: 2px; }
         .section-heading h2 { font-size: 25px; margin: 10px 0 18px; }
         .count { background: #d9f5f0; color: #167b78; padding: 12px 16px; border-radius: 15px; font-weight: 900; }
-
         .search {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-          padding: 13px 15px;
-          background: white;
-          border: 1px solid #e2e8f0;
-          border-radius: 13px;
-          margin: 15px 0;
-          color: #64748b;
+          display: flex; align-items: center; gap: 10px; padding: 13px 15px;
+          background: white; border: 1px solid #e2e8f0;
+          border-radius: 13px; margin: 15px 0; color: #64748b;
         }
-
         .search input { border: 0; outline: 0; width: 100%; font-size: 16px; background: transparent; }
-
         .car-grid { display: grid; grid-template-columns: 1fr; gap: 15px; }
-        .car-card { display: flex; overflow: hidden; background: white; border: 1px solid #e2e8f0; border-radius: 17px; }
-        .car-photo { position: relative; width: 40%; min-width: 130px; background: #e7eef4; display: flex; align-items: center; justify-content: center; }
+        .car-card {
+          display: flex; overflow: hidden; background: white;
+          border: 1px solid #e2e8f0; border-radius: 17px;
+        }
+        .car-photo {
+          position: relative; width: 40%; min-width: 130px;
+          background: #e7eef4; display: flex;
+          align-items: center; justify-content: center;
+        }
         .car-photo img { width: 100%; height: 100%; min-height: 190px; object-fit: cover; }
-        .available { position: absolute; top: 12px; left: 9px; padding: 6px 9px; border-radius: 20px; background: #d9f5e9; color: #15803d; font-size: 11px; font-weight: 900; }
+        .available {
+          position: absolute; top: 12px; left: 9px;
+          padding: 6px 9px; border-radius: 20px;
+          background: #d9f5e9; color: #15803d; font-size: 11px; font-weight: 900;
+        }
         .car-info { flex: 1; padding: 16px; min-width: 0; }
         .car-info h3 { margin: 0; font-size: 19px; }
         .car-info p { color: #7b8797; font-size: 13px; line-height: 1.5; }
         .price { color: #167b78; font-size: 22px; font-weight: 900; }
         .price small { color: #7b8797; font-size: 13px; font-weight: 500; }
-        .car-info button { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; margin-top: 13px; padding: 12px; border: 0; border-radius: 10px; background: #167b78; color: white; font-weight: 800; cursor: pointer; }
+        .car-info button {
+          display: flex; align-items: center; justify-content: center;
+          gap: 8px; width: 100%; margin-top: 13px; padding: 12px;
+          border: 0; border-radius: 10px; background: #167b78;
+          color: white; font-weight: 800; cursor: pointer;
+        }
 
         .request-card { margin-top: 16px; padding: 17px; border-radius: 14px; border: 1px solid; }
         .request-title { display: flex; align-items: center; gap: 9px; font-size: 17px; font-weight: 900; }
         .request-info { color: #334155; font-size: 14px; line-height: 1.7; }
         .request-info p { margin: 7px 0; }
-
-        .request-cancel { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 14px; padding: 13px; border: 0; border-radius: 10px; background: #b91c1c; color: white; font-weight: 800; cursor: pointer; }
-
-        .trust { display: flex; align-items: center; gap: 14px; padding: 18px; margin: 20px 0; background: white; border-radius: 15px; color: #167b78; }
+        .request-cancel {
+          width: 100%; display: flex; align-items: center; justify-content: center;
+          gap: 8px; margin-top: 14px; padding: 13px; border: 0;
+          border-radius: 10px; background: #b91c1c; color: white;
+          font-weight: 800; cursor: pointer;
+        }
+        .trust {
+          display: flex; align-items: center; gap: 14px;
+          padding: 18px; margin: 20px 0; background: white;
+          border-radius: 15px; color: #167b78;
+        }
         .trust p { margin-bottom: 0; color: #64748b; font-size: 13px; }
 
-        .modal-backdrop { position: fixed; inset: 0; z-index: 1000; background: rgba(15,23,42,.65); display: flex; align-items: center; justify-content: center; padding: 15px; overflow-y: auto; }
-        .booking-modal { position: relative; background: white; width: 100%; max-width: 550px; max-height: 92vh; overflow-y: auto; border-radius: 20px; padding: 23px; }
+        .modal-backdrop {
+          position: fixed; inset: 0; z-index: 1000;
+          background: rgba(15,23,42,.65); display: flex;
+          align-items: center; justify-content: center;
+          padding: 15px; overflow-y: auto;
+        }
+        .booking-modal {
+          position: relative; background: white; width: 100%;
+          max-width: 550px; max-height: 92vh; overflow-y: auto;
+          border-radius: 20px; padding: 23px;
+        }
         .booking-modal h2 { margin-top: 8px; }
-        .close { position: absolute; top: 12px; right: 13px; border: 0; background: #eef2f7; border-radius: 10px; width: 36px; height: 36px; font-size: 25px; color: #142b42; }
+        .close {
+          position: absolute; top: 12px; right: 13px; border: 0;
+          background: #eef2f7; border-radius: 10px; width: 36px;
+          height: 36px; font-size: 25px; color: #142b42;
+        }
         .modal-price { font-size: 22px; font-weight: 900; color: #167b78; margin-bottom: 15px; }
         .modal-price span { font-size: 13px; color: #64748b; }
-        .booking-modal label { display: flex; flex-direction: column; gap: 8px; margin: 15px 0; color: #334155; font-weight: 700; font-size: 14px; }
-        .booking-modal input, .booking-modal textarea { width: 100%; padding: 13px; border: 1px solid #dbe3ec; border-radius: 10px; font-size: 15px; }
+        .booking-modal label {
+          display: flex; flex-direction: column; gap: 8px;
+          margin: 15px 0; color: #334155; font-weight: 700; font-size: 14px;
+        }
+        .booking-modal input, .booking-modal textarea {
+          width: 100%; padding: 13px; border: 1px solid #dbe3ec;
+          border-radius: 10px; font-size: 15px;
+        }
         .booking-modal textarea { min-height: 80px; }
-        .rental-summary { padding: 15px; margin: 15px 0; background: #f0fdfa; border-radius: 12px; line-height: 1.6; }
+        .rental-summary {
+          padding: 15px; margin: 15px 0;
+          background: #f0fdfa; border-radius: 12px; line-height: 1.6;
+        }
         .rental-summary h3 { margin-top: 0; }
         .rental-summary p { margin: 8px 0; }
         .total-price { color: #167b78; font-size: 18px; }
-        .rental-terms { margin: 15px 0; padding: 12px; background: #f8fafc; border-radius: 10px; color: #475569; font-size: 13px; }
-        .submit { width: 100%; padding: 15px; border: 0; border-radius: 11px; background: #167b78; color: white; font-weight: 900; font-size: 16px; }
+        .rental-terms {
+          margin: 15px 0; padding: 12px; background: #f8fafc;
+          border-radius: 10px; color: #475569; font-size: 13px;
+        }
+        .submit {
+          width: 100%; padding: 15px; border: 0;
+          border-radius: 11px; background: #167b78;
+          color: white; font-weight: 900; font-size: 16px;
+        }
         .privacy { color: #64748b; font-size: 12px; line-height: 1.6; }
 
-        .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; z-index: 90; display: flex; justify-content: space-around; background: white; border-top: 1px solid #e2e8f0; padding: 10px 4px 8px; }
-        .bottom-nav a { display: flex; flex-direction: column; align-items: center; gap: 5px; color: #167b78; text-decoration: none; font-size: 11px; font-weight: 800; }
+        .bottom-nav {
+          position: fixed; bottom: 0; left: 0; right: 0; z-index: 90;
+          display: flex; justify-content: space-around; background: white;
+          border-top: 1px solid #e2e8f0; padding: 10px 4px 8px;
+        }
+        .bottom-nav a {
+          display: flex; flex-direction: column; align-items: center;
+          gap: 5px; color: #167b78; text-decoration: none;
+          font-size: 11px; font-weight: 800;
+        }
         .bottom-nav a span { color: #64748b; }
         .bottom-nav svg { width: 22px; height: 22px; }
         footer { text-align: center; color: #94a3b8; padding: 20px; font-size: 12px; }
@@ -1152,7 +1038,6 @@ export default function App() {
           .car-photo { width: 100%; height: 220px; }
           .car-photo img { min-height: 220px; }
         }
-
         @media (max-width: 390px) {
           .topbar { gap: 8px; padding: 11px 10px; }
           .brand-mark { width: 42px; height: 46px; }
@@ -1167,23 +1052,16 @@ export default function App() {
       `}</style>
 
       {sidebarOpen && (
-        <div
-          className="side-overlay"
-          onClick={() => setSidebarOpen(false)}
-        />
+        <div className="side-overlay" onClick={() => setSidebarOpen(false)} />
       )}
 
       <aside className={`side-menu ${sidebarOpen ? 'open' : ''}`}>
         <div className="side-brand">
-          <div className="side-brand-icon">
-            <CarFront size={27} />
-          </div>
-
+          <div className="side-brand-icon"><CarFront size={27} /></div>
           <div>
             <strong>Ducaysane</strong>
             <small>RENTAL CAR</small>
           </div>
-
           <button
             className="side-close"
             onClick={() => setSidebarOpen(false)}
@@ -1243,7 +1121,6 @@ export default function App() {
         </div>
       </aside>
 
-      {/* HEADER */}
       <header className="topbar">
         <button
           className="menu-button"
@@ -1253,9 +1130,7 @@ export default function App() {
           <Menu size={24} />
         </button>
 
-        <div className="brand-mark">
-          <CarFront size={26} />
-        </div>
+        <div className="brand-mark"><CarFront size={26} /></div>
 
         <div className="brand-name">
           <strong>Ducaysane</strong>
@@ -1268,31 +1143,24 @@ export default function App() {
       </header>
 
       <main>
-        {/* Hero wuxuu muuqanayaa oo keliya marka macmiilku login yahay */}
         {customer && (
           <section className="hero">
             <div className="hero-copy">
               <small>KIRADA BAABUURTA</small>
               <h1>Safarkaaga<br />si fudud u bilow.</h1>
               <p>Dooro baabuur ku habboon safarkaaga.</p>
-
               <button
                 className="hero-button"
                 onClick={() => goToSection('cars')}
                 style={{ border: 0, cursor: 'pointer' }}
               >
-                Baabuurta eeg
-                <ArrowLeft size={17} />
+                Baabuurta eeg <ArrowLeft size={17} />
               </button>
             </div>
-
-            <div className="hero-car">
-              <CarFront size={100} />
-            </div>
+            <div className="hero-car"><CarFront size={100} /></div>
           </section>
         )}
 
-        {/* Fariimaha guud waxaa loo muujinayaa macmiilka login-ka ah */}
         {customer && success && (
           <div className="notice success">
             <CheckCircle2 size={21} />
@@ -1304,7 +1172,6 @@ export default function App() {
           <div className="notice error">{error}</div>
         )}
 
-        {/* ACCOUNT */}
         <section id="account" className="account-card">
           {sessionLoading ? (
             <p className="account-subtitle">Akoonka waa la hubinayaa...</p>
@@ -1328,8 +1195,7 @@ export default function App() {
                   marginTop: 8,
                   color: '#475569'
                 }}>
-                  <Phone size={17} />
-                  {customer.phone}
+                  <Phone size={17} /> {customer.phone}
                 </div>
 
                 <p>
@@ -1352,8 +1218,7 @@ export default function App() {
                   className="logout-button"
                   onClick={logoutCustomer}
                 >
-                  <LogOut size={17} />
-                  Ka Bax Akoonka
+                  <LogOut size={17} /> Ka Bax Akoonka
                 </button>
               </div>
 
@@ -1466,8 +1331,7 @@ export default function App() {
                           fontWeight: 800
                         }}
                       >
-                        <Phone size={18} />
-                        Wac Xafiiska: 63-4445057
+                        <Phone size={18} /> Wac Xafiiska: 63-4445057
                       </a>
                     )}
 
@@ -1558,54 +1422,47 @@ export default function App() {
 
                 <label style={fieldStyle}>
                   <Lock size={18} />
-                  PIN-ka 4-ta lambar ah
-
+                  Password-ka
                   <div className="auth-input-wrap">
                     <input
-                      className="auth-input pin-input"
+                      className="auth-input password-input"
                       required
-                      type={showPin ? 'text' : 'password'}
-                      inputMode="numeric"
-                      maxLength={4}
-                      pattern="[0-9]{4}"
-                      value={authForm.pin}
-                      onChange={e => updateAuth(
-                        'pin',
-                        e.target.value.replace(/\D/g, '').slice(0, 4)
-                      )}
-                      placeholder="Geli PIN-kaaga"
+                      type={showPassword ? 'text' : 'password'}
+                      minLength={8}
+                      value={authForm.password}
+                      onChange={e => updateAuth('password', e.target.value)}
+                      placeholder="Geli password-kaaga"
                       autoComplete={authMode === 'register' ? 'new-password' : 'current-password'}
                     />
 
                     <button
                       type="button"
-                      className="pin-toggle"
-                      onClick={() => setShowPin(v => !v)}
-                      aria-label="Muuji ama qari PIN"
+                      className="password-toggle"
+                      onClick={() => setShowPassword(v => !v)}
+                      aria-label="Muuji ama qari password"
                     >
-                      {showPin ? <EyeOff size={20} /> : <Eye size={20} />}
+                      {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
                     </button>
                   </div>
+                  {authMode === 'register' && (
+                    <small style={{ color: '#94a3b8', fontWeight: 500 }}>
+                      Ugu yaraan 8 xaraf.
+                    </small>
+                  )}
                 </label>
 
                 {authMode === 'register' && (
                   <label style={fieldStyle}>
                     <Lock size={18} />
-                    Xaqiiji PIN-ka
-
+                    Xaqiiji password-ka
                     <input
                       className="auth-input"
                       required
-                      type={showPin ? 'text' : 'password'}
-                      inputMode="numeric"
-                      maxLength={4}
-                      pattern="[0-9]{4}"
-                      value={authForm.confirmPin}
-                      onChange={e => updateAuth(
-                        'confirmPin',
-                        e.target.value.replace(/\D/g, '').slice(0, 4)
-                      )}
-                      placeholder="Ku celi PIN-kaaga"
+                      type={showPassword ? 'text' : 'password'}
+                      minLength={8}
+                      value={authForm.confirmPassword}
+                      onChange={e => updateAuth('confirmPassword', e.target.value)}
+                      placeholder="Ku celi password-kaaga"
                       autoComplete="new-password"
                     />
                   </label>
@@ -1639,7 +1496,7 @@ export default function App() {
               <div className="auth-security">
                 <ShieldCheck size={21} color="#167b78" />
                 <br />
-                PIN-kaaga ha la wadaagin qof kale. Telefoonka aad
+                Password-kaaga ha la wadaagin qof kale. Telefoonka aad
                 diiwaangeliso lama beddeli karo. Xogta akoonkaaga
                 waxaa loo isticmaalaa ilaalinta codsiyada kirada.
               </div>
@@ -1647,7 +1504,6 @@ export default function App() {
           )}
         </section>
 
-        {/* Baabuurta iyo dalabka waxay muuqdaan marka macmiilku login yahay */}
         {customer && (
           <>
             <section id="cars" className="section">
@@ -1656,7 +1512,6 @@ export default function App() {
                   <small>DUCAYSANE FLEET</small>
                   <h2>Baabuurta la heli karo</h2>
                 </div>
-
                 <span className="count">{visibleCars.length}</span>
               </div>
 
@@ -1685,22 +1540,18 @@ export default function App() {
                         ) : (
                           <CarFront size={70} />
                         )}
-
                         <span className="available">La heli karo</span>
                       </div>
 
                       <div className="car-info">
                         <h3>{carName(car)}</h3>
-
                         <p>
                           {first(car, ['description', 'details'], 'Baabuur diyaar u ah safarkaaga.')}
                         </p>
-
                         <div className="price">
                           {money(carPrice(car))}
                           <small> / maalintii</small>
                         </div>
-
                         <button onClick={() => openBooking(car)}>
                           Dalbo baabuurka <ArrowLeft size={17} />
                         </button>
@@ -1715,14 +1566,13 @@ export default function App() {
               <ShieldCheck size={27} />
               <div>
                 <strong>Dalab ammaan ah</strong>
-                <p>PIN-ka macmiilka iyo helitaanka baabuurka waxaa hubinaya Supabase.</p>
+                <p>Gelitaanka iyo codsiyada macmiilka waxaa hubinaya Supabase Auth.</p>
               </div>
             </section>
           </>
         )}
       </main>
 
-      {/* BOOKING MODAL */}
       {selected && customer && (
         <div className="modal-backdrop" onClick={closeBooking}>
           <div className="booking-modal" onClick={e => e.stopPropagation()}>
@@ -1805,27 +1655,22 @@ export default function App() {
               {calculation && (
                 <div className="rental-summary">
                   <h3>Faahfaahinta kirada</h3>
-
                   <p>
                     Muddada dhabta ah:{' '}
                     <strong>{calculation.hours.toFixed(2)} saac</strong>
                   </p>
-
                   <p>
                     Maalmaha lacagta:{' '}
                     <strong>{calculation.days} maalmood</strong>
                   </p>
-
                   <p>
                     Qiimaha maalintii:{' '}
                     <strong>{money(carPrice(selected))}</strong>
                   </p>
-
                   <p className="total-price">
                     Wadarta:{' '}
                     <strong>{money(calculation.total)}</strong>
                   </p>
-
                   <small>
                     24 saac kasta waa hal maalin. Saacad dheeraad ahi waxay
                     noqonaysaa maalin kale.
@@ -1851,7 +1696,7 @@ export default function App() {
               </button>
 
               {checking && (
-                <p className="privacy">Baabuurka iyo PIN-ka ayaa la hubinayaa.</p>
+                <p className="privacy">Helitaanka baabuurka ayaa la hubinayaa.</p>
               )}
 
               {availability && !availability.available && (
@@ -1870,35 +1715,18 @@ export default function App() {
       )}
 
       <nav className="bottom-nav">
-        {customer && (
+        {customer ? (
           <>
-            <a href="#cars">
-              <CarFront />
-              <span>Baabuurta</span>
-            </a>
-
-            <a href="#account">
-              <User />
-              <span>Akoonkayga</span>
-            </a>
-
-            <a href="#my-requests">
-              <CalendarDays />
-              <span>Codsiyadayda</span>
-            </a>
+            <a href="#cars"><CarFront /><span>Baabuurta</span></a>
+            <a href="#account"><User /><span>Akoonkayga</span></a>
+            <a href="#my-requests"><CalendarDays /><span>Codsiyadayda</span></a>
           </>
-        )}
-
-        {!customer && (
-          <a href="#account">
-            <User />
-            <span>Gelitaan</span>
-          </a>
+        ) : (
+          <a href="#account"><User /><span>Gelitaan</span></a>
         )}
 
         <a href={`tel:${OFFICE_PHONE}`}>
-          <Phone />
-          <span>Nala xiriir</span>
+          <Phone /><span>Nala xiriir</span>
         </a>
       </nav>
 
@@ -1907,4 +1735,4 @@ export default function App() {
       </footer>
     </div>
   );
-        }
+}
